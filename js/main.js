@@ -19,8 +19,21 @@
   var demo = null;          // menü arkasındaki canlı demo maç
   var demoTimer = null;
   var charId = null;        // son seçilen karakter
-  var state = 'menu';       // 'menu' | 'game' | 'pause' | 'over'
+  var state = 'menu';       // 'menu' | 'online' | 'lobby' | 'game' | 'pause' | 'over'
   var matchToken = 0;       // eski maçlardan gelen olayları ayıklamak için
+
+  // Çok oyunculu durum (SeaNet isteğe bağlı; yoksa tek oyunculu aynen çalışır)
+  var NET = window.SeaNet || null;
+  var mp = {
+    inRoom: false,          // bir odadayız (lobi veya maç)
+    mode: null,             // null (tek oyunculu) | 'host' | 'client' — aktif maçın modu
+    snapTimer: null,        // host: snapshot yayını
+    endTimer: null,         // host: maç sonu → lobiye dönüş
+    connectToken: 0,        // oda kur/katıl isteği iptal edildiyse sonucu yoksaymak için
+    hiddenAt: 0             // host: sekmenin arka plana alındığı an
+  };
+  var SNAP_MS = 50;         // ~20 Hz
+  var MP_END_DELAY = 6500;  // maç sonu ekranından sonra otomatik lobiye dönüş
 
   // ---------------- Ses (SeaAudio isteğe bağlı) ----------------
   var AU = window.SeaAudio || null;
@@ -77,7 +90,7 @@
     if (demoTimer) clearTimeout(demoTimer);
     demoTimer = setTimeout(function () {
       demoTimer = null;
-      if (state !== 'menu') return;
+      if (game) return;
       stopDemo();
       startDemo();
     }, 2500);
@@ -86,6 +99,9 @@
   // ---------------- Maç yönetimi ----------------
   function destroyGame() {
     matchToken++;
+    if (mp.snapTimer) { clearInterval(mp.snapTimer); mp.snapTimer = null; }
+    if (mp.endTimer) { clearTimeout(mp.endTimer); mp.endTimer = null; }
+    mp.mode = null;
     if (game) { try { game.destroy(); } catch (e) { /* yoksay */ } game = null; }
   }
 
@@ -121,7 +137,15 @@
       case 'gameOver':
         state = 'over';
         clearRotate();
+        audioCall('duckMusic', 1);
         UI.showGameOver(data);
+        // Çok oyunculu: host birkaç saniye sonra herkesi lobiye döndürür
+        if (mp.mode === 'host' && !mp.endTimer) {
+          mp.endTimer = setTimeout(function () {
+            mp.endTimer = null;
+            if (mp.inRoom && NET) NET.endMatch();
+          }, MP_END_DELAY);
+        }
         break;
     }
   }
@@ -160,7 +184,15 @@
     return window.innerHeight > window.innerWidth && window.innerWidth <= 900;
   }
 
+  var rotateText = document.querySelector('#rotate-overlay .rotate-text');
+  var rotateTextSingle = rotateText ? rotateText.textContent : '';
   function setRotateOverlay(on) {
+    // Çok oyunculuda maç beklemez (yalnızca yerel girdi kapanır): metni ona göre ayarla
+    if (on && rotateText) {
+      rotateText.textContent = mp.mode
+        ? 'Derin Arena yatay ekranda çok daha rahat oynanır. Maç devam ediyor!'
+        : rotateTextSingle;
+    }
     document.body.classList.toggle('rotate-on', !!on);
   }
 
@@ -244,31 +276,209 @@
     else if (state === 'pause') resumeGame();
   }
 
+  // ---------------- Çok oyunculu ----------------
+  function lastChar() {
+    var id = charId;
+    if (!id) { try { id = window.localStorage ? localStorage.getItem('derinArena.lastChar') : null; } catch (e) { id = null; } }
+    var list = SE.CHARACTERS || [];
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return id;
+    return list.length ? list[0].id : undefined;
+  }
+
+  function refreshLobby() {
+    if (!NET || !mp.inRoom) return;
+    try { UI.showLobby(NET.getLobby(), NET.myId()); } catch (e) { /* yoksay */ }
+  }
+
+  function showLobbyScreen() {
+    destroyGame();
+    clearRotate();
+    audioCall('duckMusic', 1);
+    state = 'lobby';
+    refreshLobby();
+    UI.showScreen('lobby');
+    startDemo();
+  }
+
+  function enterRoom() {
+    mp.inRoom = true;
+    UI.setMultiplayer(true);
+    UI.showOnlineStatus('', false);
+    showLobbyScreen();
+  }
+
+  // Odadan çıkış (kendi isteğimizle veya bağlantı koptuğunda): online ekranına dön
+  function exitRoom(errorText) {
+    mp.connectToken++;
+    mp.inRoom = false;
+    if (NET) { try { NET.leave(); } catch (e) { /* yoksay */ } }
+    destroyGame();
+    clearRotate();
+    audioCall('duckMusic', 1);
+    UI.setMultiplayer(false);
+    state = 'online';
+    UI.showScreen('online');
+    UI.showOnlineStatus(errorText || '', !!errorText);
+    startDemo();
+  }
+
+  function connectRoom(promiseFn) {
+    if (!NET) { UI.showOnlineStatus('Çok oyunculu mod kullanılamıyor.', true); return; }
+    var token = ++mp.connectToken;
+    var p;
+    try { p = promiseFn(); } catch (e) { p = Promise.reject(e); }
+    p.then(function () {
+      if (token !== mp.connectToken || state !== 'online') { try { NET.leave(); } catch (e) { /* yoksay */ } return; }
+      enterRoom();
+    }, function (err) {
+      if (token !== mp.connectToken) return;
+      UI.showOnlineStatus((err && err.message) || 'Bağlantı hatası. Tekrar dene.', true);
+    });
+  }
+
+  function startMpMatch(info) {
+    if (!NET || !mp.inRoom || !info || !info.players) return;
+    stopDemo();
+    destroyGame();
+    var isHost = NET.isHost();
+    var token = matchToken;
+    var opts = {
+      mode: isHost ? 'host' : 'client',
+      players: info.players,
+      localPlayerId: info.localPlayerId,
+      onEvent: function (type, data) {
+        if (token !== matchToken) return;
+        onGameEvent(type, data);
+      }
+    };
+    if (!isHost) opts.onLocalInput = function (inp) { if (token === matchToken) NET.sendInput(inp); };
+    try {
+      game = SE.createGame(canvas, opts);
+    } catch (err) {
+      game = null;
+      if (window.console) console.error('[Derin Arena] Çok oyunculu maç başlatılamadı:', err);
+      exitRoom('Maç başlatılamadı.');
+      return;
+    }
+    mp.mode = opts.mode;
+    state = 'game';
+    rotateSkipped = false;
+    clearRotate();
+    audioCall('duckMusic', 1);
+    UI.showScreen('game');
+    game.start();
+    if (isHost) {
+      mp.snapTimer = setInterval(function () {
+        if (!game || token !== matchToken) return;
+        try { NET.broadcastSnapshot(game.getSnapshot()); } catch (e) { /* yoksay */ }
+      }, SNAP_MS);
+    }
+    checkOrientation();
+  }
+
+  // Maç sonu ekranındaki "Lobiye Dön"
+  function backToLobby() {
+    if (!mp.inRoom || !NET) return;
+    if (NET.isHost()) {
+      if (mp.endTimer) { clearTimeout(mp.endTimer); mp.endTimer = null; }
+      NET.endMatch(); // 'end' olayı herkesi (bizi de) lobiye götürür
+      return;
+    }
+    // İstemci: lobiyi yerelde göster; host 'end' gönderince lobi zaten güncellenir
+    showLobbyScreen();
+    var lob = NET.getLobby();
+    if (lob && lob.state === 'playing') UI.showToast('Oda sahibi maçı kapatınca hazır olabilirsin');
+  }
+
+  if (NET && typeof NET.on === 'function') {
+    NET.on('lobby', function () { refreshLobby(); });
+    NET.on('start', function (info) { startMpMatch(info); });
+    NET.on('input', function (d) {
+      if (game && mp.mode === 'host' && d) { try { game.setRemoteInput(d.playerId, d.input); } catch (e) { /* yoksay */ } }
+    });
+    NET.on('snapshot', function (snap) {
+      if (game && mp.mode === 'client') { try { game.applySnapshot(snap); } catch (e) { if (window.console) console.error(e); } }
+    });
+    NET.on('end', function () {
+      if (!mp.inRoom) return;
+      showLobbyScreen();
+    });
+    NET.on('playerLeft', function (d) {
+      if (!mp.inRoom || !d) return;
+      if (game && mp.mode === 'host') { try { game.removePlayer(d.playerId); } catch (e) { /* yoksay */ } }
+      UI.showToast((d.name || 'Bir oyuncu') + ' ayrıldı' + (game ? ' — yerine bot geçti' : ''));
+    });
+    NET.on('disconnected', function (d) {
+      if (!mp.inRoom) return;
+      exitRoom((d && d.reason) || 'Bağlantı koptu.');
+    });
+    NET.on('error', function (d) {
+      if (mp.inRoom && d && d.message) UI.showToast(d.message);
+    });
+  }
+
+  // Online ekranındaki "Geri": bekleyen bağlantı isteğini iptal et
+  var onlineBack = document.getElementById('btn-online-back');
+  if (onlineBack) onlineBack.addEventListener('click', function () {
+    mp.connectToken++;
+    if (NET && !mp.inRoom) { try { NET.leave(); } catch (e) { /* yoksay */ } }
+    state = 'menu';
+  });
+
   // ---------------- Arayüz bağlantısı ----------------
   UI.init({
     onPlay: function (id) { startMatch(id); },
     onRestart: function () { startMatch(charId); },
     onMenu: goMenu,
     onPauseToggle: togglePause,
-    onVirtualInput: function (input) { if (game && state === 'game') game.setVirtualInput(input); }
+    onVirtualInput: function (input) { if (game && state === 'game') game.setVirtualInput(input); },
+    // Çok oyunculu
+    onOnlineMenu: function () { state = 'online'; UI.showScreen('online'); },
+    onCreateRoom: function (name) {
+      connectRoom(function () { return NET.createRoom({ name: name, charId: lastChar() }); });
+    },
+    onJoinRoom: function (code, name) {
+      connectRoom(function () { return NET.joinRoom(code, { name: name, charId: lastChar() }); });
+    },
+    onLobbyChange: function (change) { if (NET && mp.inRoom && change) NET.setLocal(change); },
+    onLeaveRoom: function () { exitRoom(); },
+    onBackToLobby: backToLobby
   });
+
+  // Test kancası: yalnızca adres ?debug ile açıldığında (sözleşme dışı; normal kullanımda global yok)
+  if (/[?&]debug\b/.test(location.search)) {
+    try {
+      Object.defineProperty(window, '__derinDebug', { value: { game: function () { return game; }, state: function () { return state; }, mp: mp } });
+    } catch (e) { /* yoksay */ }
+  }
 
   // ESC / P: duraklat / devam
   window.addEventListener('keydown', function (ev) {
     if (ev.repeat) return;
+    var tg = ev.target, tag = tg && tg.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || (tg && tg.isContentEditable)) return;
     if (ev.key === 'Escape' || ev.key === 'Esc' || ev.code === 'KeyP') {
       if (state === 'game' || state === 'pause') { ev.preventDefault(); togglePause(); }
     }
   });
 
-  // Sekme / pencere odağı kaybolunca otomatik duraklat
-  window.addEventListener('blur', pauseGame);
+  // Sekme / pencere odağı kaybolunca otomatik duraklat (çok oyunculuda maç durmaz)
+  function autoPause() { if (!mp.mode) pauseGame(); }
+  window.addEventListener('blur', autoPause);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
-      pauseGame();
+      autoPause();
+      if (mp.mode === 'host' && game) mp.hiddenAt = Date.now();
       if (demo) { try { demo.pause(); } catch (e) { /* yoksay */ } }
-    } else if (demo && state === 'menu') {
-      try { demo.resume(); } catch (e) { /* yoksay */ }
+    } else {
+      if (demo && !game) { try { demo.resume(); } catch (e) { /* yoksay */ } }
+      if (mp.hiddenAt) {
+        var away = Date.now() - mp.hiddenAt;
+        mp.hiddenAt = 0;
+        if (away > 1500 && mp.mode === 'host' && game && (state === 'game' || state === 'pause')) {
+          UI.showToast('Oda sahibi sensin: sekmeyi açık tut, yoksa oyun herkes için yavaşlar');
+        }
+      }
     }
   });
 

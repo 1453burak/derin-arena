@@ -12,7 +12,7 @@
   <meta name="application-name" content="Derin Arena">
   <meta name="format-detection" content="telephone=no">
   <title>Derin Arena — İnci Avı</title>
-  <meta name="claude:search" content="Derin Arena is an original underwater team arena shooter that runs in the browser. You pick a sea creature (octopus, shark, pufferfish, jellyfish, swordfish, crab or dolphin) and battle bots in 3v3 matches to collect pearls from a giant clam. It has a colorful cartoon ocean look, touch joysticks for phones and keyboard and mouse controls for desktop, in the same genre as mobile hero-brawler games.">
+  <meta name="claude:search" content="Derin Arena is an original underwater 3v3 team arena shooter that runs in the browser. Pick a sea creature (octopus, shark, pufferfish, jellyfish, swordfish, crab or dolphin) and collect pearls from a giant clam, solo against bots or online with friends: create a room, share its 6-character code, pick teams and start when everyone is ready. Cartoon ocean look, touch joysticks on phones, keyboard and mouse on desktop.">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="stylesheet" href="css/style.css">
@@ -47,7 +47,8 @@
       </h1>
       <div class="logo-sub"><span class="pearl-icon"></span> İnci Avı <span class="pearl-icon"></span></div>
       <div class="menu-actions">
-        <button id="btn-play" class="btn btn-big btn-yellow" type="button">Oyna</button>
+        <button id="btn-play" class="btn btn-big btn-yellow menu-main-btn" type="button">Tek Oyuncu</button>
+        <button id="btn-online" class="btn btn-big btn-green menu-main-btn" type="button">Çok Oyunculu</button>
         <button id="btn-fullscreen" class="btn btn-blue fs-btn hidden" type="button" aria-label="Tam ekran"><span class="fs-ico" aria-hidden="true"></span><span class="fs-label">Tam Ekran</span></button>
       </div>
       <div class="controls-help panel">
@@ -105,6 +106,82 @@
           </div>
           <button id="btn-start" class="btn btn-big btn-yellow" type="button">Savaşa Başla</button>
         </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ÇOK OYUNCULU: ODA KUR / KATIL ============ -->
+  <section id="screen-online" class="screen" data-screen="online">
+    <div class="online-wrap">
+      <header class="select-header">
+        <button id="btn-online-back" class="btn btn-small btn-blue" type="button">&#8592; Geri</button>
+        <h2>Çok Oyunculu</h2>
+        <span class="spacer"></span>
+      </header>
+      <div class="panel online-panel">
+        <div class="name-row">
+          <label for="online-name" class="field-label">Takma adın</label>
+          <input id="online-name" class="text-input name-input" type="text" maxlength="12" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="Balıkçı123">
+        </div>
+        <div id="online-unavailable" class="online-info hidden">Çok oyunculu için internet bağlantısı gerekli</div>
+        <div class="online-cols">
+          <div class="online-card">
+            <h3>Yeni Oda</h3>
+            <p>Odayı kur, kodu arkadaşlarınla paylaş.</p>
+            <button id="btn-create-room" class="btn btn-big btn-yellow" type="button">Oda Kur</button>
+          </div>
+          <div class="online-or" aria-hidden="true">veya</div>
+          <div class="online-card">
+            <h3>Kod ile Katıl</h3>
+            <input id="online-code" class="text-input code-input" type="text" maxlength="6" inputmode="text" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="KOD" aria-label="Oda kodu">
+            <button id="btn-join-room" class="btn btn-big btn-blue" type="button">Katıl</button>
+          </div>
+        </div>
+        <div id="online-status" class="online-status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="online-status-text"></span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ÇOK OYUNCULU: LOBİ ============ -->
+  <section id="screen-lobby" class="screen" data-screen="lobby">
+    <div class="lobby-wrap">
+      <header class="lobby-header">
+        <button id="btn-leave-room" class="btn btn-small btn-red" type="button">&#8592; Odadan Ayrıl</button>
+        <div class="room-code-box">
+          <div class="room-code-texts">
+            <span class="room-code-label">Oda Kodu</span>
+            <span id="lobby-code" class="room-code">------</span>
+          </div>
+          <button id="btn-copy-code" class="btn btn-small btn-yellow" type="button">Kopyala</button>
+        </div>
+        <span class="lobby-header-spacer"></span>
+      </header>
+      <div class="lobby-hint">Bu kodu arkadaşlarınla paylaş</div>
+      <div id="lobby-countdown" class="lobby-countdown hidden" role="status" aria-live="assertive"></div>
+      <div class="lobby-main">
+        <div class="lobby-teams">
+          <div class="team-col blue">
+            <h3>Mavi</h3>
+            <ul id="lobby-team-blue" class="team-list"></ul>
+          </div>
+          <div class="team-col red">
+            <h3>Kırmızı</h3>
+            <ul id="lobby-team-red" class="team-list"></ul>
+          </div>
+        </div>
+        <div class="panel lobby-controls">
+          <div class="lobby-char-head">
+            <span class="lobby-char-label">Karakterin:</span>
+            <b id="lobby-char-name">—</b>
+            <span id="lobby-char-role" class="role-tag"></span>
+          </div>
+          <div id="lobby-char-strip" class="char-strip" role="listbox" aria-label="Karakter seç"></div>
+          <div class="lobby-actions">
+            <button id="btn-switch-team" class="btn btn-blue lobby-team-btn" type="button">Takım Değiştir</button>
+            <button id="btn-ready" class="btn btn-big btn-green lobby-ready-btn" type="button">Hazır</button>
+          </div>
+          <div id="lobby-status" class="lobby-status" role="status" aria-live="polite">Oyuncular bekleniyor…</div>
+        </div>
       </div>
     </div>
   </section>
@@ -167,6 +244,7 @@
   <section id="screen-pause" class="screen overlay-dim" data-screen="pause">
     <div class="panel modal">
       <h2>Duraklatıldı</h2>
+      <p id="pause-sub" class="pause-sub hidden">Oyun arka planda devam ediyor</p>
       <button id="btn-resume" class="btn btn-big btn-yellow" type="button">Devam Et</button>
       <button id="btn-pause-menu" class="btn btn-big btn-blue" type="button">Ana Menü</button>
     </div>
@@ -187,16 +265,23 @@
         <div class="go-stat"><b id="go-pearls">0</b><span>Toplanan İnci</span></div>
         <div class="go-stat"><b id="go-damage">0</b><span>Verilen Hasar</span></div>
       </div>
+      <p id="go-mp-note" class="go-mp-note hidden">Birazdan lobiye dönülecek…</p>
       <div class="go-buttons">
+        <button id="btn-go-lobby" class="btn btn-big btn-yellow hidden" type="button">Lobiye Dön</button>
         <button id="btn-restart" class="btn btn-big btn-yellow" type="button">Tekrar Oyna</button>
         <button id="btn-go-menu" class="btn btn-big btn-blue" type="button">Ana Menü</button>
       </div>
     </div>
   </section>
 
+  <!-- Genel bildirim (kod kopyalandı vb.) -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="js/characters.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/net.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/main.js"></script>
 </body>

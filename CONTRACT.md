@@ -107,3 +107,107 @@ Harici dosya yok; tüm sesler Web Audio API ile sentezlenir.
 
 ## main.js (koordinatör)
 UI ve motoru bağlar: onPlay → createGame; onEvent → SeaUI.updateHud / addKillFeed / showGameOver; vb. ESC ile duraklatma.
+
+---------------------------------------------------------------------------------------------------
+# ÇOK OYUNCULU (Multiplayer) — Sözleşme v2
+
+## Mimari
+- Sunucu YOK (site GitHub Pages'te statik). Oyuncular WebRTC veri kanalıyla bağlanır; sinyalleşme için
+  PeerJS'in ücretsiz bulut sunucusu kullanılır. Kütüphane: `<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>`
+  (index.html'de, characters.js'den ÖNCE; yüklenemezse tek oyunculu mod yine çalışmalı).
+- **Host-otoriter**: odayı kuran oyuncu (host) simülasyonu çalıştırır. İstemciler sadece girdi gönderir,
+  host ~20 Hz anlık görüntü (snapshot) yayınlar, istemci motoru bunu çizer (interpolasyonla).
+- Oda kodu: 6 karakter, alfabe `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. PeerJS peer id = `derinarena-v1-` + KOD.
+- Maks 6 insan oyuncu; 3v3 boş slotları botlar doldurur. Min 2 insan oyuncu ile başlar.
+- Lobide herkes takım (mavi/kırmızı, takım başı maks 3) ve karakter seçer, "Hazır" der.
+  **Tüm oyuncular hazır olunca** (ve ≥2 oyuncu) host 3 sn geri sayım başlatır, sonra maç başlar.
+  Geri sayım sırasında biri hazırı kaldırırsa/ayrılırsa sayım iptal olur.
+- Maç bitince herkes lobiye döner (hazır durumları sıfırlanır).
+- Script sırası: peerjs (CDN), `js/characters.js`, `js/engine.js`, `js/audio.js`, `js/net.js`, `js/ui.js`, `js/main.js`.
+
+## Dosya sahipliği (v2)
+| Dosya | Sahibi |
+|---|---|
+| `js/net.js` (yeni) | Ağ subagent'ı |
+| `js/engine.js`, `js/characters.js` | Motor subagent'ı |
+| `index.html`, `css/style.css`, `js/ui.js` | Arayüz subagent'ı |
+| `js/main.js`, README.md | Koordinatör |
+
+## Ortak girdi formatı (NetInput) — istemci → host
+```js
+{ moveX, moveY,          // -1..1, dünya eksenlerinde (kamera dönmez)
+  aimX, aimY,            // dünya eksenlerinde nişan vektörü; uzunluk = güç 0..1 (fare: imleç uzaklığı/menzil, kırpılmış)
+                         // uzunluk < 0.2 => otomatik nişan (en yakın görünür düşman)
+  attack,                // bool: basılı tutuluyor (sürekli ateş)
+  attackTaps,            // tamsayı, kümülatif kısa dokunuş sayısı (host artışı görürse bir atış yapar)
+  superPresses }         // tamsayı, kümülatif süper basışı (host artışı görürse süper kullanır)
+```
+
+## Motor API eklemeleri (`SeaEngine.createGame` seçenekleri)
+```js
+createGame(canvas, {
+  mode: 'single' | 'host' | 'client',   // varsayılan 'single' (mevcut davranış AYNEN korunur)
+  onEvent,                               // tüm modlarda: YEREL oyuncu için hud/kill/superReady/sfx/gameOver (aynı format)
+  // single:
+  playerCharId, demo,
+  // host & client:
+  players: [{ id, name, charId, team: 'blue'|'red' }],   // insan oyuncular; botlar eksik slotlara eklenir (host)
+  localPlayerId,
+  // client:
+  onLocalInput: (netInput) => {}         // istemci motoru klavye/fare/sanal girdiyi NetInput'a çevirip ~30 Hz bildirir
+})
+```
+Ek metodlar:
+- host: `game.setRemoteInput(playerId, netInput)`, `game.getSnapshot()` → JSON-uyumlu nesne (kompakt; sayılar yuvarlanmış),
+  `game.removePlayer(playerId)` (ayrılan oyuncunun birimi bota dönüşür).
+- client: `game.applySnapshot(snap)`. İstemci motoru simülasyon YAPMAZ (sadece interpolasyon + kendi birimi için
+  isteğe bağlı hafif hareket tahmini), ama `onEvent` olaylarını tek oyunculu gibi YEREL olarak üretir:
+  hud (kendi biriminden + skorlardan), kill, superReady, gameOver (kendi takımına göre win/lose/draw) ve
+  sfx (volume/pan'ı KENDİ kamerasına göre hesaplar).
+- Snapshot içeriği (öneri): `{ t, timeLeft, blue, red, countdown, countdownTeam, over: null|{winner,stats:{[playerId]:{kills,deaths,pearlsCollected,damageDealt}}},
+  units:[{id,name,charId,team,isHuman,x,y,a,hp,mhp,ammo,sc,pearls,dead,respawnIn,flags...}], projs:[...], pearls:[...],
+  fx:[ ...son snapshot'tan beri olan olaylar: {k:'sfx',name,charId,x,y,owner}, {k:'kill',...}, {k:'boom',x,y,r}, {k:'hit',x,y}, ... ] }`
+  Görsel efektler (patlama, mürekkep bulutu, ışın, sonar, yunus atlayışı, parçacıklar) istemcide de görünmeli.
+- Çalılarda saklanma istemci tarafında kendi takımına göre uygulanır (hile koruması gerekmez).
+- Host'un kendisi de oyuncudur: host makinesinde host oyuncusu yerel girdiyle (tek oyunculu gibi) oynar.
+
+## Ağ API — `js/net.js` (`window.SeaNet`)
+```js
+SeaNet.isAvailable()                         // PeerJS yüklendi mi
+SeaNet.createRoom({ name, charId }) -> Promise<{ code }>
+SeaNet.joinRoom(code, { name, charId }) -> Promise<void>   // hata: {code:'not-found'|'full'|'in-game'|'network'|'timeout', message (Türkçe)}
+SeaNet.leave()
+SeaNet.setLocal({ name?, charId?, team?, ready? })        // lobide kendi bilgisini güncelle
+SeaNet.isHost(); SeaNet.myId(); SeaNet.getLobby()          // {code, state:'lobby'|'countdown'|'playing', countdown, players:[{id,name,charId,team,ready,isHost,ping}]}
+SeaNet.on(event, fn); SeaNet.off(event, fn)
+// olaylar:
+//  'lobby'        (lobbyState)              — lobi her değiştiğinde (herkeste)
+//  'start'        ({ players, localPlayerId })  — maç başlıyor (herkeste; players motorun formatında)
+//  'input'        ({ playerId, input })      — sadece host: istemci girdisi
+//  'snapshot'     (snap)                     — sadece istemci
+//  'end'          ()                         — maç bitti, lobiye dönülüyor (herkeste)
+//  'playerLeft'   ({ playerId, name })       — herkeste (host oyun içindeyse game.removePlayer çağrılır)
+//  'disconnected' ({ reason })               — bağlantı koptu / host ayrıldı (istemci) — Türkçe reason
+//  'error'        ({ code, message })
+SeaNet.sendInput(netInput)                  // istemci → host
+SeaNet.broadcastSnapshot(snap)              // host → herkes
+SeaNet.endMatch()                           // host: maç bitti → herkes lobiye ('end' yayınlanır)
+```
+- Host, lobi durumunun tek doğru kaynağıdır; "hepsi hazır → geri sayım → start" mantığı net.js'de host tarafında.
+- Takım dengesi: katılana otomatik olarak az kişili takım atanır; oyuncu değiştirmek isterse ve yer varsa değiştirebilir.
+- Heartbeat/ping ~1 sn; 6 sn yanıt yoksa oyuncu düşmüş sayılır. Host ayrılırsa istemciler 'disconnected' alır.
+- Aynı isimler: host gerekirse "Ad (2)" yapar. İsim maks 12 karakter, HTML'e textContent ile basılmalı.
+
+## Arayüz eklemeleri (SeaUI)
+- Menüde: "Tek Oyuncu" ve "Çok Oyunculu" butonları.
+- Çok oyunculu ekranı (`'online'`): takma ad girişi (localStorage `derinArena.name`), "Oda Kur" butonu,
+  "Kod ile Katıl" (6 haneli kod girişi, büyük harf, otomatik formatla) ve durum/hata mesajları. PeerJS yoksa bilgilendirme.
+- Lobi ekranı (`'lobby'`): büyük oda kodu + "Kopyala" butonu (navigator.clipboard, tıklamada), "Bu kodu arkadaşlarınla paylaş",
+  mavi ve kırmızı takım sütunları (oyuncu adı, karakter portresi, hazır ✓, host ★, ping), boş slotlar "Bot",
+  takım değiştir butonu, karakter seçici (mevcut kart ızgarasını yeniden kullan veya kompakt sürüm), büyük "Hazır" / "Hazır Değil" butonu,
+  "Odadan Ayrıl" butonu, geri sayım bandı ("Maç 3 sn içinde başlıyor").
+- Yeni SeaUI metodları: `showLobby(lobbyState, myId)` (lobiyi çiz/güncelle), `showOnlineStatus(text, isError)`,
+  `showToast(text)`. Yeni callback'ler: `onOnlineMenu()`, `onCreateRoom(name)`, `onJoinRoom(code, name)`,
+  `onLobbyChange({charId?, team?, ready?})`, `onLeaveRoom()`.
+- Çok oyunculu maçta duraklatma menüsü oyunu DURDURMAZ (sadece menü açar), "Odadan Ayrıl" seçeneği gösterir.
+- Maç sonu ekranında çok oyunculuda "Lobiye Dön" (otomatik de döner) gösterilir.

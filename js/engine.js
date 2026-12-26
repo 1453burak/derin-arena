@@ -406,12 +406,43 @@
       else if (perf.fastT > 10 && qLevel < 2 && perf.ups < 1) { perf.fastT = 0; perf.ups++; setQuality(qLevel + 1); }
     }
 
+    // ---- çok oyunculu mod ----
+    // 'single' (varsayılan, eski davranış), 'host' (simülasyon + snapshot), 'client' (yalnızca çizim + girdi)
+    var MODE = options.mode === 'host' || options.mode === 'client' ? options.mode : 'single';
+    var IS_HOST = MODE === 'host', IS_CLIENT = MODE === 'client', IS_MP = MODE !== 'single';
+    var localPlayerId = options.localPlayerId != null ? String(options.localPlayerId) : null;
+    var onLocalInput = typeof options.onLocalInput === 'function' ? options.onLocalInput : null;
+    // host: snapshot'a eklenecek efekt/ses kaydı (getSnapshot boşaltır)
+    var fxRec = [], recMute = 0, FX_REC_MAX = 400, fxNameCount = {};
+    function rec(o) {
+      if (!IS_HOST || recMute > 0) return;
+      if (fxRec.length >= FX_REC_MAX) fxRec.shift();
+      fxRec.push(o);
+    }
+    function r1(v) { return Math.round(v * 10) / 10; }
+    function r2(v) { return Math.round(v * 100) / 100; }
+
     // ---- ses olayları ('sfx') ----
     // x,y verilmezse (global ses) tam ses, ortada. isPlayer: oyuncunun kendi sesi -> tam ses.
     var sfxCount = {}, SFX_PER_FRAME = 3;
     function sfx(name, x, y, opts) {
-      if (sfxCount[name] >= SFX_PER_FRAME) return;
       opts = opts || {};
+      if (IS_HOST && x != null && recMute <= 0) {
+        // konumlu sesler istemcilere iletilir (istemci kendi kamerasına göre ses/pan hesaplar)
+        fxNameCount[name] = (fxNameCount[name] || 0) + 1;
+        if (fxNameCount[name] <= 6) {
+          var so = { k: 's', n: name, x: Math.round(x), y: Math.round(y) };
+          if (opts.who) {
+            var ids = [];
+            for (var wi = 0; wi < opts.who.length; wi++) if (opts.who[wi]) ids.push(opts.who[wi].id);
+            if (ids.length) so.u = ids;
+          }
+          if (opts.charId) so.c = opts.charId;
+          if (opts.vol != null) so.v = opts.vol;
+          rec(so);
+        }
+      }
+      if (sfxCount[name] >= SFX_PER_FRAME) return;
       var isP = !!opts.isPlayer, vol = 1, pan = 0;
       if (x != null) {
         var vw = cssW / zoom, dx = x - cam.x, dy = y - cam.y;
@@ -427,15 +458,17 @@
       emit('sfx', data);
     }
     function usfx(name, u, extra) {
-      var o = { isPlayer: !!u.isPlayer };
+      var o = { isPlayer: !!u.isPlayer, who: [u] };
       if (extra) for (var key in extra) o[key] = extra[key];
       sfx(name, u.x, u.y, o);
     }
 
     var units = [], bullets = [], lobs = [], zones = [], pearls = [], particles = [], effects = [], texts = [], bubbles = [];
-    var nextId = 1;
-    var match = { timeLeft: MATCH_TIME, countdown: null, countdownTeam: null, over: false, clamT: PEARL_INTERVAL, clamOpen: 0, blue: 0, red: 0 };
-    var stats = { kills: 0, deaths: 0, pearlsCollected: 0, damageDealt: 0 };
+    var nextId = 1, nextObjId = 1;
+    var match = { timeLeft: MATCH_TIME, countdown: null, countdownTeam: null, over: false, clamT: PEARL_INTERVAL, clamOpen: 0, blue: 0, red: 0, winner: null };
+    function newStats() { return { kills: 0, deaths: 0, pearlsCollected: 0, damageDealt: 0 }; }
+    // ekranda gösterilen ad: yerel oyuncu her zaman "Sen"
+    function labelName(u) { return u.isPlayer ? 'Sen' : u.name; }
 
     // ---- birimler ----
     function spawnPoint(team, idx) {
@@ -454,17 +487,22 @@
         mx: 0, my: 0, kx: 0, ky: 0, vx: 0, vy: 0,
         dead: false, respawnT: 0, pearls: 0, lastHurt: -99, lastAttack: -99, cd: 0,
         slowUntil: 0, slowF: 1, inflateUntil: 0, inflateTick: 0, dash: null, leap: null,
-        revealUntil: 0, inBush: false, shieldUntil: 0, flash: 0, walk: rand(0, 10), moving: false
+        revealUntil: 0, inBush: false, shieldUntil: 0, flash: 0, walk: rand(0, 10), moving: false,
+        st: newStats(), pid: null, remote: null
       };
-      if (isBot) {
-        u.bot = {
-          thinkT: rand(0, 0.3), mode: 'roam', target: null, gx: u.x, gy: u.y, path: null, pathT: 0, pathGoal: -1,
-          react: 0, stuckT: 0.8, lx: u.x, ly: u.y, nudgeT: 0, nx: 0, ny: 0, strafe: Math.random() < 0.5 ? -1 : 1,
-          strafeT: rand(0.8, 1.8), aggr: rand(0.85, 1.15), roleX: (idx - 1) * 260 + rand(-60, 60), aimErr: 0
-        };
-      }
+      if (isBot) u.bot = makeBotState(u);
       units.push(u);
       return u;
+    }
+    function makeBotState(u) {
+      return {
+        thinkT: rand(0, 0.3), mode: 'roam', target: null, gx: u.x, gy: u.y, path: null, pathT: 0, pathGoal: -1,
+        react: 0, stuckT: 0.8, lx: u.x, ly: u.y, nudgeT: 0, nx: 0, ny: 0, strafe: Math.random() < 0.5 ? -1 : 1,
+        strafeT: rand(0.8, 1.8), aggr: rand(0.85, 1.15), roleX: (u.idx - 1) * 260 + rand(-60, 60), aimErr: 0
+      };
+    }
+    function newRemoteInput() {
+      return { mx: 0, my: 0, ax: 0, ay: 0, attack: false, touch: false, taps: 0, supers: 0, tapQ: false, tapT: 0, superQ: false };
     }
 
     var allIds = SE.CHARACTERS.map(function (c) { return c.id; });
@@ -474,14 +512,59 @@
       for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
       return a;
     }
-    var blueOthers = shuffled(allIds.filter(function (id) { return id !== playerCharId; }));
-    var redPicks = shuffled(allIds);
-    var player = makeUnit(playerCharId, 'blue', true, 1, !!options.demo);
-    makeUnit(blueOthers[0], 'blue', false, 0, true);
-    makeUnit(blueOthers[1], 'blue', false, 2, true);
-    makeUnit(redPicks[0], 'red', false, 0, true);
-    makeUnit(redPicks[1], 'red', false, 1, true);
-    makeUnit(redPicks[2], 'red', false, 2, true);
+    function cleanName(n, fallback) {
+      n = typeof n === 'string' ? n.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 12) : '';
+      return n || fallback;
+    }
+    var player = null;
+    if (MODE === 'single') {
+      var blueOthers = shuffled(allIds.filter(function (id) { return id !== playerCharId; }));
+      var redPicks = shuffled(allIds);
+      player = makeUnit(playerCharId, 'blue', true, 1, !!options.demo);
+      makeUnit(blueOthers[0], 'blue', false, 0, true);
+      makeUnit(blueOthers[1], 'blue', false, 2, true);
+      makeUnit(redPicks[0], 'red', false, 0, true);
+      makeUnit(redPicks[1], 'red', false, 1, true);
+      makeUnit(redPicks[2], 'red', false, 2, true);
+    } else if (IS_HOST) {
+      // insan oyuncular takımlarına, boş slotlara botlar
+      var plist = [], seenPid = {};
+      (Array.isArray(options.players) ? options.players : []).forEach(function (p) {
+        if (!p || p.id == null || seenPid[String(p.id)]) return;
+        seenPid[String(p.id)] = true;
+        plist.push({ id: String(p.id), name: cleanName(p.name, 'Oyuncu'), charId: allIds.indexOf(p.charId) >= 0 ? p.charId : allIds[0], team: p.team === 'red' ? 'red' : 'blue' });
+      });
+      if (localPlayerId == null || !seenPid[localPlayerId]) {
+        var nb = plist.filter(function (p) { return p.team === 'blue'; }).length;
+        if (localPlayerId == null) localPlayerId = 'host';
+        plist.unshift({ id: localPlayerId, name: 'Host', charId: playerCharId, team: nb > plist.length - nb ? 'red' : 'blue' });
+      }
+      var SLOT_ORDER = [1, 0, 2];
+      ['blue', 'red'].forEach(function (team) {
+        var humans = plist.filter(function (p) { return p.team === team; });
+        var used = {}, usedChars = {};
+        humans.forEach(function (h, i) {
+          var idx = SLOT_ORDER[i % 3];
+          used[idx] = true; usedChars[h.charId] = true;
+          var isLocal = h.id === localPlayerId;
+          var u = makeUnit(h.charId, team, isLocal, idx, false);
+          u.pid = h.id; u.name = h.name;
+          if (isLocal) player = u; else u.remote = newRemoteInput();
+        });
+        var picks = shuffled(allIds.filter(function (id) { return !usedChars[id]; })).concat(shuffled(allIds));
+        for (var s = 0; s < 3; s++) if (!used[SLOT_ORDER[s]]) makeUnit(picks.shift(), team, false, SLOT_ORDER[s], true);
+      });
+    }
+    var stats = player ? player.st : newStats();
+    // istemci: ilk snapshot gelene kadar yer tutucu "oyuncu" (çizim kodu player bekler)
+    var localTeam = 'blue';
+    if (IS_CLIENT) {
+      (Array.isArray(options.players) ? options.players : []).forEach(function (p) {
+        if (p && String(p.id) === localPlayerId && p.team === 'red') localTeam = 'red';
+      });
+      player = { id: -1, x: CLAM.x, y: localTeam === 'blue' ? MAP_H - 200 : 200, r: 30, team: localTeam, dead: false, inBush: false,
+        hp: 1, maxHp: 1, ammo: 0, superCharge: 0, pearls: 0, respawnT: 0, isPlayer: true, placeholder: true, k: SE.getCharacter(playerCharId).kit, charId: playerCharId };
+    }
     cam.x = player.x; cam.y = player.y;
 
     function teamScore(team) {
@@ -510,6 +593,11 @@
       particles.push({ x: x, y: y, vx: vx, vy: vy, life: life, max: life, size: size, color: color, kind: kind || 'dot' });
     }
     function burst(x, y, n, color, speed, size, kind) {
+      if (IS_HOST && recMute <= 0) {
+        var bo = { k: 'b', x: Math.round(x), y: Math.round(y), n: n, c: color, s: speed, z: size };
+        if (kind) bo.d = kind;
+        rec(bo);
+      }
       for (var i = 0; i < n; i++) {
         var a = rand(0, PI2), s = rand(speed * 0.3, speed);
         addParticle(x, y, Math.cos(a) * s, Math.sin(a) * s, rand(0.3, 0.7), rand(size * 0.5, size), color, kind);
@@ -520,7 +608,22 @@
       if (texts.length > 40) texts.shift();
     }
     function addRing(x, y, r0, r1, dur, color, width) {
+      rec({ k: 'r', x: Math.round(x), y: Math.round(y), a: r0, b: Math.round(r1), d: dur, c: color, w: width || 8 });
       effects.push({ type: 'ring', x: x, y: y, r0: r0, r1: r1, t: 0, dur: dur, color: color, width: width || 8 });
+    }
+    // çizgi efektleri (ışın / şimşek): istemciye de iletilir
+    function addLineFx(type, x1, y1, x2, y2, dur, width) {
+      rec({ k: 'e', ty: type, x: Math.round(x1), y: Math.round(y1), x2: Math.round(x2), y2: Math.round(y2), d: dur, w: width || 0 });
+      var e = { type: type, x1: x1, y1: y1, x2: x2, y2: y2, t: 0, dur: dur };
+      if (width) e.width = width;
+      effects.push(e);
+      if (type === 'beam') {
+        var dx = x2 - x1, dy = y2 - y1, len = Math.sqrt(dx * dx + dy * dy) || 1;
+        for (var i = 0; i < 30; i++) {
+          var f = Math.random() * len;
+          addParticle(x1 + dx / len * f, y1 + dy / len * f, rand(-60, 60), rand(-60, 60), rand(0.3, 0.6), rand(4, 9), 'rgba(200,240,255,0.9)', 'bubble');
+        }
+      }
     }
 
     // ---- hasar ----
@@ -539,10 +642,13 @@
       t.hp -= amount; t.lastHurt = time; t.revealUntil = time + 1.0; t.flash = 1;
       if (src && src !== t) {
         addSuper(src, amount / src.k.superCost);
-        if (src.isPlayer) stats.damageDealt += amount;
+        src.st.damageDealt += amount;
       }
+      rec({ k: 'h', t: t.id, s: src ? src.id : 0, a: amount });
+      recMute++; // istemci 'h' olayından kendisi üretir
       if ((src && src.isPlayer) || t.isPlayer) addText(t.x, t.y - t.r - 12, amount, t.isPlayer ? '#ff7070' : '#ffffff');
       burst(t.x, t.y, 6, t.ch.color, 160, 6);
+      recMute--;
       if (t.isPlayer) sfx('playerHurt', null, null, { isPlayer: true });
       if (t.hp <= 0) kill(t, src);
     }
@@ -552,8 +658,11 @@
       if (h <= 0) return;
       t.hp += h;
       if (src && src !== t) addSuper(src, h / src.k.superCost * 0.5);
+      rec({ k: 'hl', t: t.id, s: src ? src.id : 0, a: Math.round(h) });
+      recMute++;
       if (t.isPlayer || (src && src.isPlayer)) addText(t.x, t.y - t.r - 12, '+' + Math.round(h), '#7dffa8');
       burst(t.x, t.y, 6, '#7dffa8', 100, 5, 'bubble');
+      recMute--;
       usfx('heal', t);
     }
     function knock(t, fromX, fromY, power) {
@@ -562,7 +671,13 @@
       t.kx += dx / d * power; t.ky += dy / d * power;
     }
     function spawnPearl(x, y, ang, spd) {
-      pearls.push({ x: x, y: y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, age: 0, ph: rand(0, PI2) });
+      var id = nextObjId++;
+      pearls.push({ id: id, x: x, y: y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, age: 0, ph: IS_HOST ? (id * 1.7) % PI2 : rand(0, PI2) });
+    }
+    function killFx(x, y, color) {
+      burst(x, y, 22, color, 260, 9);
+      burst(x, y, 14, 'rgba(255,255,255,0.8)', 120, 8, 'bubble');
+      addRing(x, y, 10, 90, 0.4, 'rgba(255,255,255,0.7)', 6);
     }
     function kill(t, src) {
       t.dead = true; t.hp = 0; t.respawnT = RESPAWN_TIME; t.dash = null; t.leap = null; t.inflateUntil = 0;
@@ -571,15 +686,16 @@
       if (t.pearls > 0) usfx('pearlDrop', t);
       for (var i = 0; i < t.pearls; i++) spawnPearl(t.x, t.y, rand(0, PI2), rand(120, 280));
       t.pearls = 0;
-      if (t.isPlayer) stats.deaths++;
-      if (src && src.isPlayer && src !== t) stats.kills++;
-      burst(t.x, t.y, 22, t.ch.color, 260, 9);
-      burst(t.x, t.y, 14, 'rgba(255,255,255,0.8)', 120, 8, 'bubble');
-      addRing(t.x, t.y, 10, 90, 0.4, 'rgba(255,255,255,0.7)', 6);
+      t.st.deaths++;
+      if (src && src !== t) src.st.kills++;
+      rec({ k: 'k', a: src ? src.id : 0, v: t.id, x: Math.round(t.x), y: Math.round(t.y) });
+      recMute++;
+      killFx(t.x, t.y, t.ch.color);
+      recMute--;
       if (t.bot) { t.bot.path = null; t.bot.target = null; }
       emit('kill', {
-        killerName: src ? src.name : 'Okyanus', killerTeam: src ? src.team : null,
-        victimName: t.name, victimTeam: t.team
+        killerName: src ? labelName(src) : 'Okyanus', killerTeam: src ? src.team : null,
+        victimName: labelName(t), victimTeam: t.team
       });
     }
     function respawn(u) {
@@ -597,14 +713,14 @@
       var b = {
         owner: u, team: u.team, x: u.x + Math.cos(ang) * u.r * 0.7, y: u.y + Math.sin(ang) * u.r * 0.7,
         vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, ang: ang, dist: 0, maxDist: range, dmg: dmg, r: rad,
-        style: style, pierce: false, chain: false, hit: null, age: 0
+        style: style, pierce: false, chain: false, hit: null, age: 0, id: nextObjId++
       };
       if (extra) for (var key in extra) b[key] = extra[key];
       if (b.pierce) b.hit = {};
       bullets.push(b);
     }
     function addLob(u, tx, ty, dur, dmg, splash, style, delay) {
-      lobs.push({ owner: u, team: u.team, sx: u.x, sy: u.y, tx: tx, ty: ty, t: -(delay || 0), dur: dur, dmg: dmg, splash: splash, style: style, h: 140 + dist(u.x, u.y, tx, ty) * 0.15 });
+      lobs.push({ id: nextObjId++, owner: u, team: u.team, sx: u.x, sy: u.y, tx: tx, ty: ty, t: -(delay || 0), dur: dur, dmg: dmg, splash: splash, style: style, h: 140 + dist(u.x, u.y, tx, ty) * 0.15 });
     }
     function clampTarget(u, tx, ty, minR, maxR) {
       var dx = tx - u.x, dy = ty - u.y, d = Math.sqrt(dx * dx + dy * dy);
@@ -687,7 +803,7 @@
           break;
         case 'kilic':
           var len = k.superRange, ex = u.x + Math.cos(ang) * len, ey = u.y + Math.sin(ang) * len;
-          effects.push({ type: 'beam', x1: u.x, y1: u.y, x2: ex, y2: ey, t: 0, dur: 0.5, width: 46 });
+          addLineFx('beam', u.x, u.y, ex, ey, 0.5, 46);
           for (i = 0; i < units.length; i++) {
             e = units[i];
             if (e.team === u.team || e.dead) continue;
@@ -695,10 +811,6 @@
             var along = rx * Math.cos(ang) + ry * Math.sin(ang);
             var perp = Math.abs(-rx * Math.sin(ang) + ry * Math.cos(ang));
             if (along > -e.r && along < len + e.r && perp < 40 + e.r) { hurt(e, 1900, u); knock(e, e.x - Math.cos(ang), e.y - Math.sin(ang), 300); }
-          }
-          for (i = 0; i < 30; i++) {
-            var f = Math.random() * len;
-            addParticle(u.x + Math.cos(ang) * f, u.y + Math.sin(ang) * f, rand(-60, 60), rand(-60, 60), rand(0.3, 0.6), rand(4, 9), 'rgba(200,240,255,0.9)', 'bubble');
           }
           break;
         case 'yengec':
@@ -747,7 +859,7 @@
       }
     }
     function explode(x, y, radius, dmg, owner, team) {
-      sfx('explosion', x, y, { isPlayer: !!(owner && owner.isPlayer) });
+      sfx('explosion', x, y, { isPlayer: !!(owner && owner.isPlayer), who: [owner] });
       addRing(x, y, 10, radius, 0.35, 'rgba(220,250,255,0.9)', 8);
       burst(x, y, 14, 'rgba(230,250,255,0.9)', 220, 9, 'bubble');
       burst(x, y, 8, '#8fe3ff', 180, 6);
@@ -773,8 +885,83 @@
       }
       return best;
     }
+    // ortak nişan yardımcıları (yerel oyuncu ve uzak oyuncular): aim = { ang, tx, ty } yerinde değişir
+    function autoAimFor(p, range, aim) {
+      var e = nearestVisibleEnemy(p, range);
+      if (e) { aim.ang = Math.atan2(e.y - p.y, e.x - p.x); aim.tx = e.x; aim.ty = e.y; }
+    }
+    // dokunmatik nişan yardımı: joystick yönüne küçük bir açı içinde olan görünür rakibe hafifçe kay
+    function aimAssistFor(p, aim) {
+      var best = null, bestA = 0, bestScore = 1e9, maxD = p.k.range * 1.05;
+      for (var i = 0; i < units.length; i++) {
+        var e = units[i];
+        if (e.team === p.team || e.dead || isHidden(e, p.team)) continue;
+        var dx = e.x - p.x, dy = e.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
+        if (d > maxD + e.r || d < 1) continue;
+        var da = angDiff(aim.ang, Math.atan2(dy, dx));
+        var lim = 0.2 + Math.atan2(e.r, d);
+        if (Math.abs(da) > lim) continue;
+        var score = Math.abs(da) / lim + d / maxD * 0.5;
+        if (score < bestScore) { bestScore = score; best = e; bestA = da; }
+      }
+      if (!best) return;
+      aim.ang += bestA * 0.8;
+      if (p.charId === 'yengec') { aim.tx = best.x; aim.ty = best.y; }
+      else { var rr = dist(p.x, p.y, aim.tx, aim.ty); aim.tx = p.x + Math.cos(aim.ang) * rr; aim.ty = p.y + Math.sin(aim.ang) * rr; }
+    }
+    // host: uzak oyuncunun NetInput'unu uygula (dünya eksenli hareket/nişan)
+    function updateRemote(u) {
+      var inp = u.remote, k = u.k;
+      u.mx = inp.mx; u.my = inp.my;
+      var alen = Math.sqrt(inp.ax * inp.ax + inp.ay * inp.ay), manual = alen >= 0.2;
+      var aim = { ang: u.angle, tx: u.x + Math.cos(u.angle) * k.range, ty: u.y + Math.sin(u.angle) * k.range };
+      if (manual) {
+        aim.ang = Math.atan2(inp.ay, inp.ax);
+        var rr = k.range * clamp(alen, 0.25, 1);
+        aim.tx = u.x + Math.cos(aim.ang) * rr; aim.ty = u.y + Math.sin(aim.ang) * rr;
+      }
+      if (u.dead) { inp.tapQ = false; inp.superQ = false; return; }
+      if (manual && u.aimHold <= 0 && !u.moving) u.angle = aim.ang;
+      if (inp.attack || inp.tapQ) {
+        if (!manual) autoAimFor(u, k.range * 1.1, aim);
+        else if (inp.touch) aimAssistFor(u, aim);
+        if (doAttack(u, aim.ang, aim.tx, aim.ty)) inp.tapQ = false;
+      }
+      if (inp.tapQ) { inp.tapT += STEP; if (inp.tapT > 0.3) inp.tapQ = false; }
+      if (!inp.tapQ) inp.tapT = 0;
+      if (inp.superQ) {
+        inp.superQ = false;
+        if (u.superCharge >= 1) {
+          if (!manual) autoAimFor(u, k.superRange * 1.05, aim);
+          else { var sr = k.superRange * clamp(alen, 0.25, 1); aim.tx = u.x + Math.cos(aim.ang) * sr; aim.ty = u.y + Math.sin(aim.ang) * sr; }
+          doSuper(u, aim.ang, aim.tx, aim.ty);
+        }
+      }
+    }
+    function num(v, a, b) { v = +v; return isFinite(v) ? clamp(v, a, b) : 0; }
+    function setRemoteInput(pid, ni) {
+      if (!IS_HOST || pid == null || !ni || typeof ni !== 'object') return;
+      pid = String(pid);
+      var u = null;
+      for (var i = 0; i < units.length; i++) if (units[i].pid === pid && units[i].remote) { u = units[i]; break; }
+      if (!u) return;
+      var inp = u.remote;
+      var mx = num(ni.moveX, -1, 1), my = num(ni.moveY, -1, 1), ml = Math.sqrt(mx * mx + my * my);
+      if (ml > 1) { mx /= ml; my /= ml; }
+      var ax = num(ni.aimX, -1, 1), ay = num(ni.aimY, -1, 1), al = Math.sqrt(ax * ax + ay * ay);
+      if (al > 1) { ax /= al; ay /= al; }
+      inp.mx = mx; inp.my = my; inp.ax = ax; inp.ay = ay;
+      inp.attack = !!ni.attack; inp.touch = !!ni.touch;
+      var taps = Math.floor(num(ni.attackTaps, 0, 1e9)), sup = Math.floor(num(ni.superPresses, 0, 1e9));
+      // kümülatif sayaçlar (istemcide 0dan başlar): artış görülünce bir kez uygula, azalırsa yeni temel
+      if (taps > inp.taps) { inp.tapQ = true; inp.tapT = 0; }
+      inp.taps = taps;
+      if (sup > inp.supers) inp.superQ = true;
+      inp.supers = sup;
+    }
     function updatePlayer() {
       var p = player;
+      if (inputBlocked) { p.mx = p.my = 0; aimInfo.show = false; superQueued = false; attackQueued = false; return; }
       var vActive = vin.active;
       var mx = 0, my = 0;
       if (keys.KeyW || keys.ArrowUp) my -= 1;
@@ -800,28 +987,16 @@
       if (p.dead) { superQueued = false; attackQueued = false; return; }
       if (show && p.aimHold <= 0 && !p.moving) p.angle = ang;
 
+      var aimS = { ang: 0, tx: 0, ty: 0 };
       function autoAim(range) {
-        var e = nearestVisibleEnemy(p, range);
-        if (e) { ang = Math.atan2(e.y - p.y, e.x - p.x); tx = e.x; ty = e.y; }
+        aimS.ang = ang; aimS.tx = tx; aimS.ty = ty;
+        autoAimFor(p, range, aimS);
+        ang = aimS.ang; tx = aimS.tx; ty = aimS.ty;
       }
-      // dokunmatik nişan yardımı: joystick yönüne küçük bir açı içinde olan görünür rakibe hafifçe kay
       function aimAssist() {
-        var best = null, bestA = 0, bestScore = 1e9, maxD = p.k.range * 1.05;
-        for (var i = 0; i < units.length; i++) {
-          var e = units[i];
-          if (e.team === p.team || e.dead || isHidden(e, p.team)) continue;
-          var dx = e.x - p.x, dy = e.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
-          if (d > maxD + e.r || d < 1) continue;
-          var da = angDiff(ang, Math.atan2(dy, dx));
-          var lim = 0.2 + Math.atan2(e.r, d);
-          if (Math.abs(da) > lim) continue;
-          var score = Math.abs(da) / lim + d / maxD * 0.5;
-          if (score < bestScore) { bestScore = score; best = e; bestA = da; }
-        }
-        if (!best) return;
-        ang += bestA * 0.8;
-        if (p.charId === 'yengec') { tx = best.x; ty = best.y; }
-        else { var rr = dist(p.x, p.y, tx, ty); tx = p.x + Math.cos(ang) * rr; ty = p.y + Math.sin(ang) * rr; }
+        aimS.ang = ang; aimS.tx = tx; aimS.ty = ty;
+        aimAssistFor(p, aimS);
+        ang = aimS.ang; tx = aimS.tx; ty = aimS.ty;
       }
       var queued = vActive && attackQueued;
       var wantAttack = mouse.down || (vActive && vin.attack) || queued;
@@ -1084,7 +1259,7 @@
             if (e.team === u.team || e.dead || u.dash.hit[e.id]) continue;
             if (dist2(u.x, u.y, e.x, e.y) < Math.pow(u.r + e.r + 12, 2)) {
               u.dash.hit[e.id] = true;
-              usfx('hit', e, { isPlayer: !!(u.isPlayer || e.isPlayer) });
+              usfx('hit', e, { isPlayer: !!(u.isPlayer || e.isPlayer), who: [u, e] });
               hurt(e, 1400, u); knock(e, u.x, u.y, 700);
             }
           }
@@ -1134,7 +1309,7 @@
         if (isWall(b.x, b.y)) {
           dead = true;
           burst(b.x, b.y, 5, b.style === 'ink' ? '#5b2a6e' : 'rgba(255,255,255,0.8)', 120, 5);
-          sfx('wallHit', b.x, b.y, { isPlayer: !!b.owner.isPlayer, vol: 0.8 });
+          sfx('wallHit', b.x, b.y, { isPlayer: !!b.owner.isPlayer, vol: 0.8, who: [b.owner] });
         } else if (b.dist >= b.maxDist) {
           dead = true;
           burst(b.x, b.y, 3, 'rgba(255,255,255,0.6)', 60, 4, 'bubble');
@@ -1145,7 +1320,7 @@
             if (b.hit && b.hit[e.id]) continue;
             var rr = bodyR(e) + b.r;
             if (dist2(b.x, b.y, e.x, e.y) < rr * rr) {
-              sfx('hit', e.x, e.y, { isPlayer: !!(b.owner.isPlayer || e.isPlayer) });
+              sfx('hit', e.x, e.y, { isPlayer: !!(b.owner.isPlayer || e.isPlayer), who: [b.owner, e] });
               hurt(e, b.dmg, b.owner);
               if (b.chain) chainZap(b, e);
               if (b.pierce) { b.hit[e.id] = true; }
@@ -1164,10 +1339,10 @@
         var d = dist2(first.x, first.y, e.x, e.y);
         if (d < bd && segClear(first.x, first.y, e.x, e.y, 0)) { bd = d; best = e; }
       }
-      effects.push({ type: 'zap', x1: b.owner.x, y1: b.owner.y, x2: first.x, y2: first.y, t: 0, dur: 0.18 });
+      addLineFx('zap', b.owner.x, b.owner.y, first.x, first.y, 0.18);
       if (best) {
-        effects.push({ type: 'zap', x1: first.x, y1: first.y, x2: best.x, y2: best.y, t: 0, dur: 0.25 });
-        sfx('hit', best.x, best.y, { isPlayer: !!(b.owner.isPlayer || best.isPlayer) });
+        addLineFx('zap', first.x, first.y, best.x, best.y, 0.25);
+        sfx('hit', best.x, best.y, { isPlayer: !!(b.owner.isPlayer || best.isPlayer), who: [b.owner, best] });
         hurt(best, b.dmg * 0.5, b.owner);
       }
     }
@@ -1179,9 +1354,9 @@
         if (l.t >= l.dur) {
           lobs.splice(i, 1);
           if (l.style === 'inkbomb') {
-            zones.push({ x: l.tx, y: l.ty, r: l.splash, until: time + 4.5, team: l.team, owner: l.owner, tick: 0, born: time });
+            zones.push({ id: nextObjId++, x: l.tx, y: l.ty, r: l.splash, until: time + 4.5, team: l.team, owner: l.owner, tick: 0, born: time });
             burst(l.tx, l.ty, 20, '#3a1747', 200, 14);
-            sfx('explosion', l.tx, l.ty, { isPlayer: !!l.owner.isPlayer, vol: 0.7 });
+            sfx('explosion', l.tx, l.ty, { isPlayer: !!l.owner.isPlayer, vol: 0.7, who: [l.owner] });
             addRing(l.tx, l.ty, 10, l.splash, 0.4, 'rgba(90,40,110,0.8)', 10);
           } else {
             explode(l.tx, l.ty, l.splash, l.dmg, l.owner, l.team);
@@ -1231,7 +1406,7 @@
           if (u.dead || u.leap) continue;
           if (dist2(u.x, u.y, p.x, p.y) < Math.pow(bodyR(u) + 16, 2)) {
             u.pearls++;
-            if (u.isPlayer) stats.pearlsCollected++;
+            u.st.pearlsCollected++;
             burst(p.x, p.y, 8, '#fff6e0', 120, 5);
             usfx('pearlPickup', u);
             pearls.splice(i, 1);
@@ -1268,16 +1443,19 @@
     }
     function endMatch(winner) {
       if (match.over) return;
-      match.over = true;
+      match.over = true; match.winner = winner || null;
       match.blue = teamScore('blue'); match.red = teamScore('red');
       emitHud();
-      var result = winner === 'blue' ? 'win' : winner === 'red' ? 'lose' : 'draw';
+      var result = !winner ? 'draw' : winner === player.team ? 'win' : 'lose';
       sfx(result);
       emit('gameOver', {
         result: result,
         blueScore: match.blue, redScore: match.red,
-        stats: { kills: stats.kills, deaths: stats.deaths, pearlsCollected: stats.pearlsCollected, damageDealt: Math.round(stats.damageDealt) }
+        stats: statsOut(stats)
       });
+    }
+    function statsOut(s) {
+      return { kills: s.kills, deaths: s.deaths, pearlsCollected: s.pearlsCollected, damageDealt: Math.round(s.damageDealt) };
     }
     function updateFx(dt) {
       var i;
@@ -1310,6 +1488,7 @@
       var i, u;
       for (i = 0; i < units.length; i++) {
         u = units[i];
+        if (u.remote) { updateRemote(u); continue; }
         if (!u.bot || u.dead) continue;
         u.bot.thinkT -= dt;
         if (u.bot.thinkT <= 0) { u.bot.thinkT = rand(0.18, 0.28); botThink(u); }
@@ -1323,7 +1502,9 @@
       updatePearls(dt);
       updateMatch(dt);
       updateFx(dt);
-      // kamera
+      updateCamera(dt);
+    }
+    function updateCamera(dt) {
       var f = Math.min(1, dt * 7);
       var vw2 = cssW / zoom / 2, vh2 = cssH / zoom / 2, m = 150;
       // kısa (yatay telefon) ekranlarda kamera rakip tarafa (yukarı) biraz önden bakar
@@ -1334,7 +1515,7 @@
     }
 
     function emitHud() {
-      var p = player;
+      var p = IS_CLIENT ? ownHud : player;
       emit('hud', {
         hp: Math.max(0, Math.round(p.hp)), maxHp: p.maxHp,
         ammo: Math.round(p.ammo * 100) / 100, maxAmmo: MAX_AMMO,
@@ -1345,6 +1526,421 @@
         countdownTeam: match.countdownTeam || null,
         respawnIn: p.dead ? Math.max(0, Math.ceil(p.respawnT)) : null
       });
+    }
+
+    // ================= çok oyunculu: host snapshot =================
+    var STYLES = ['ink', 'tooth', 'spike', 'zap', 'needle', 'sonar'];
+    var STYLE_SPEED = { ink: ATK.ahtapot.speed, tooth: ATK.kopekbaligi.speed, spike: ATK.balon.speed, zap: ATK.denizanasi.speed, needle: ATK.kilic.speed, sonar: SONAR.speed };
+    var snapSeq = 0, metaDirty = true;
+    function unitFlags(u) {
+      return (u.inBush ? 1 : 0) | (time < u.shieldUntil ? 2 : 0) | (time < u.slowUntil ? 4 : 0) | (isInflated(u) ? 8 : 0) |
+        (u.moving ? 16 : 0) | (time < u.revealUntil ? 32 : 0) | (u.dash ? 64 : 0);
+    }
+    function getSnapshot() {
+      if (!IS_HOST) return null;
+      snapSeq++;
+      var i, s = {
+        t: Math.round(time * 1000) / 1000, q: snapSeq,
+        timeLeft: r1(Math.max(0, match.timeLeft)), blue: match.blue, red: match.red,
+        countdown: match.countdownTeam ? r1(match.countdown) : null, countdownTeam: match.countdownTeam || null,
+        ck: r1(match.clamT), co: r2(match.clamOpen), over: null,
+        units: [], projs: [], lobs: [], zones: [], pearls: [], fx: fxRec
+      };
+      fxRec = []; fxNameCount = {};
+      if (metaDirty || snapSeq <= 3 || snapSeq % 10 === 0) {
+        metaDirty = false;
+        s.meta = units.map(function (u) {
+          var m = { i: u.id, n: u.name, c: u.charId, t: u.team, mh: u.maxHp };
+          if (u.pid) m.pid = u.pid;
+          if (u.pid && !u.bot) m.hu = 1;
+          return m;
+        });
+      }
+      for (i = 0; i < units.length; i++) {
+        var u = units[i];
+        var e = { i: u.id, x: Math.round(u.x), y: Math.round(u.y), a: r2(u.angle), h: Math.max(0, Math.round(u.hp)), am: r1(u.ammo), s: r2(u.superCharge), p: u.pearls, f: unitFlags(u) };
+        if (u.dead) e.d = r1(Math.max(0, u.respawnT));
+        if (u.leap) { var L = u.leap; e.L = [Math.round(L.sx), Math.round(L.sy), Math.round(L.tx), Math.round(L.ty), r2(L.t), r2(L.dur), Math.round(L.h)]; }
+        s.units.push(e);
+      }
+      for (i = 0; i < bullets.length; i++) {
+        var b = bullets[i];
+        s.projs.push([b.id, Math.round(b.x), Math.round(b.y), Math.round(b.ang * 100), STYLES.indexOf(b.style), Math.round(b.r), Math.round(b.age * 100)]);
+      }
+      for (i = 0; i < lobs.length; i++) {
+        var l = lobs[i];
+        s.lobs.push([l.id, Math.round(l.sx), Math.round(l.sy), Math.round(l.tx), Math.round(l.ty), Math.round(l.t * 100), Math.round(l.dur * 100), Math.round(l.h), l.style === 'inkbomb' ? 1 : 0, l.team === 'red' ? 1 : 0, Math.round(l.splash)]);
+      }
+      for (i = 0; i < zones.length; i++) {
+        var z = zones[i];
+        s.zones.push([z.id, Math.round(z.x), Math.round(z.y), Math.round(z.r), r2(z.until), r2(z.born), z.team === 'red' ? 1 : 0]);
+      }
+      for (i = 0; i < pearls.length; i++) s.pearls.push([pearls[i].id, Math.round(pearls[i].x), Math.round(pearls[i].y)]);
+      if (match.over) {
+        var st = {};
+        for (i = 0; i < units.length; i++) if (units[i].pid) st[units[i].pid] = statsOut(units[i].st);
+        s.over = { winner: match.winner, blue: match.blue, red: match.red, stats: st };
+      }
+      return s;
+    }
+    function removePlayer(pid) {
+      if (!IS_HOST || pid == null) return false;
+      pid = String(pid);
+      for (var i = 0; i < units.length; i++) {
+        var u = units[i];
+        if (u.pid !== pid || !u.remote) continue;
+        u.remote = null; u.mx = u.my = 0;
+        u.bot = makeBotState(u);
+        if (u.name.indexOf(' (bot)') < 0) u.name = u.name + ' (bot)';
+        metaDirty = true;
+        return true;
+      }
+      return false;
+    }
+
+    // ================= çok oyunculu: istemci =================
+    var CL_DELAY = 0.11, CL_EXTRAP = 0.25;
+    var snaps = [], clockOff = null, fxQueue = [], cUnits = {}, metaById = {}, me = null, pendingOver = null;
+    var ownHud = { hp: 0, maxHp: 1, ammo: 0, superCharge: 0, pearls: 0, dead: false, respawnT: 0 };
+    var lastNewest = null, prevOwnSc = null, prevOwnAmmo = null, inputBlocked = false;
+    var pred = null;
+    var netIn = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, attack: false, attackTaps: 0, superPresses: 0, touch: false };
+    var inputSendT = 0, inputKeepT = 0, inputDirty = true, lastSentKey = '';
+    var pRecv = 0, pApplied = 0;
+
+    function applyMeta(m) {
+      if (!m || !isFinite(m.i)) return;
+      var id = m.i | 0, charId = allIds.indexOf(m.c) >= 0 ? m.c : allIds[0];
+      var u = cUnits[id];
+      var team = m.t === 'red' ? 'red' : 'blue';
+      var pid = m.pid != null ? String(m.pid) : null;
+      if (!u) {
+        var ch = SE.getCharacter(charId);
+        u = cUnits[id] = {
+          id: id, charId: charId, ch: ch, k: ch.kit, team: team, r: ch.kit.radius, name: '', pid: pid,
+          x: 0, y: 0, angle: team === 'blue' ? -Math.PI / 2 : Math.PI / 2, hp: ch.kit.hp, maxHp: ch.kit.hp, ammo: MAX_AMMO, superCharge: 0,
+          pearls: 0, dead: false, respawnT: 0, leap: null, walk: rand(0, 10), moving: false, flash: 0, isPlayer: false,
+          shieldUntil: 0, slowUntil: 0, slowF: 0.5, inflateUntil: 0, revealUntil: 0, inBush: false, dash: null, mx: 0, my: 0, vx: 0, vy: 0, seen: false
+        };
+        units.push(u);
+      }
+      u.team = team; u.pid = pid;
+      u.name = cleanName(m.n, u.ch.name);
+      if (isFinite(m.mh) && m.mh > 0) u.maxHp = +m.mh;
+      u.isPlayer = pid != null && pid === localPlayerId;
+      if (u.isPlayer && me !== u) { me = u; player = u; localTeam = u.team; stats = newStats(); }
+      metaById[id] = m;
+    }
+    function indexSnap(s) {
+      var i, m = {};
+      if (Array.isArray(s.units)) for (i = 0; i < s.units.length; i++) { var e = s.units[i]; if (e && isFinite(e.i) && isFinite(e.x) && isFinite(e.y)) m[e.i] = e; }
+      s._u = m;
+      function byId(arr) { var o = {}; if (Array.isArray(arr)) for (var j = 0; j < arr.length; j++) { var a = arr[j]; if (Array.isArray(a) && isFinite(a[0])) o[a[0]] = a; } return o; }
+      s._b = byId(s.projs); s._l = byId(s.lobs); s._p = byId(s.pearls);
+    }
+    function applySnapshot(s) {
+      if (!IS_CLIENT || destroyed || !s || typeof s !== 'object' || !isFinite(s.t)) return;
+      pRecv++;
+      if (Array.isArray(s.meta)) s.meta.forEach(applyMeta);
+      var nowS = nowMs() / 1000, sample = s.t - nowS;
+      if (clockOff == null || Math.abs(sample - clockOff) > 1) clockOff = sample;
+      else if (sample > clockOff) clockOff += (sample - clockOff) * 0.25;
+      else clockOff += (sample - clockOff) * 0.02;
+      var newest = snaps.length ? snaps[snaps.length - 1] : null;
+      if (newest && Math.abs(s.t - newest.t) < 1e-6) return; // kopya
+      if (Array.isArray(s.fx) && s.fx.length) fxQueue.push({ t: s.t, list: s.fx });
+      if (s.over && typeof s.over === 'object' && !pendingOver) pendingOver = { t: s.t, over: s.over };
+      indexSnap(s);
+      pApplied++;
+      if (!newest || s.t > newest.t) snaps.push(s);
+      else {
+        // sırasız gelen: doğru yere yerleştir (çok eskiyse durumu yok say)
+        if (s.t < snaps[0].t) return;
+        for (var i = snaps.length - 1; i >= 0; i--) if (snaps[i].t < s.t) { snaps.splice(i + 1, 0, s); break; }
+      }
+      var nt = snaps[snaps.length - 1].t;
+      while (snaps.length > 2 && snaps[1].t < nt - 1.5) snaps.shift();
+    }
+    function lerp(a, b, f) { return a + (b - a) * f; }
+    function clientInterpolate(rt) {
+      var n = snaps.length, s0, s1, i;
+      if (!n) return;
+      if (n === 1 || rt <= snaps[0].t) { s0 = s1 = snaps[0]; }
+      else if (rt >= snaps[n - 1].t) { s0 = snaps[n - 2]; s1 = snaps[n - 1]; }
+      else { for (i = n - 1; i > 0; i--) if (snaps[i - 1].t <= rt) { s0 = snaps[i - 1]; s1 = snaps[i]; break; } }
+      var span = s1.t - s0.t;
+      var rtc = Math.min(rt, s1.t + CL_EXTRAP);
+      var a = span > 1e-6 ? (rtc - s0.t) / span : 1;
+      a = clamp(a, 0, 1 + CL_EXTRAP / Math.max(span, 0.02));
+      var since1 = rtc - s1.t; // s1'e göre zaman (geçmişte negatif)
+      // birimler
+      for (var id in s1._u) {
+        var u = cUnits[id];
+        if (!u) continue;
+        var e1 = s1._u[id], e0 = s0._u[id] || e1;
+        var big = Math.abs(e1.x - e0.x) + Math.abs(e1.y - e0.y) > 300 || (!!e0.d) !== (!!e1.d);
+        var ua = big ? 1 : a;
+        u.seen = true;
+        if (e1.L && Array.isArray(e1.L) && e1.L.length === 7) {
+          var L = e1.L, lt = clamp(L[4] + since1, 0, L[5]);
+          u.leap = { sx: L[0], sy: L[1], tx: L[2], ty: L[3], t: lt, dur: Math.max(0.05, L[5]), h: L[6] };
+          var lp = clamp(lt / u.leap.dur, 0, 1);
+          u.x = lerp(L[0], L[2], lp); u.y = lerp(L[1], L[3], lp);
+        } else {
+          u.leap = null;
+          var nx = lerp(e0.x, e1.x, ua), ny = lerp(e0.y, e1.y, ua);
+          u.vx = span > 1e-6 && !big ? (e1.x - e0.x) / span : 0; u.vy = span > 1e-6 && !big ? (e1.y - e0.y) / span : 0;
+          u.x = clamp(nx, 0, MAP_W); u.y = clamp(ny, 0, MAP_H);
+        }
+        var a0 = isFinite(e0.a) ? e0.a : 0, a1 = isFinite(e1.a) ? e1.a : a0;
+        u.angle = big ? a1 : a0 + angDiff(a0, a1) * clamp(ua, 0, 1);
+        var f = e1.f | 0;
+        u.inBush = !!(f & 1); u.moving = !!(f & 16);
+        u.shieldUntil = f & 2 ? time + 1 : 0; u.slowUntil = f & 4 ? time + 1 : 0; u.inflateUntil = f & 8 ? time + 1 : 0;
+        u.revealUntil = f & 32 ? time + 0.3 : 0; u.dash = f & 64 ? {} : null;
+        if (!u.isPlayer) {
+          u.hp = +e1.h || 0; u.ammo = +e1.am || 0; u.superCharge = +e1.s || 0; u.pearls = e1.p | 0;
+          u.dead = e1.d != null; u.respawnT = +e1.d || 0;
+        }
+      }
+      // mermiler: iki snapshot arasında id ile; yeni doğanlar geriye, kaybolanlar ileriye doğru tahmin
+      bullets.length = 0;
+      var bid, b0, b1;
+      for (bid in s1._b) {
+        b1 = s1._b[bid]; b0 = s0._b[bid];
+        var st = STYLES[b1[4]] || 'ink', ang = (b1[3] || 0) / 100, bx, by;
+        if (b0 && s0 !== s1) { bx = lerp(b0[1], b1[1], a); by = lerp(b0[2], b1[2], a); }
+        else {
+          if (since1 < -(b1[6] || 0) / 100) continue; // henüz atılmadı
+          bx = b1[1] + Math.cos(ang) * STYLE_SPEED[st] * since1; by = b1[2] + Math.sin(ang) * STYLE_SPEED[st] * since1;
+        }
+        if (isWall(bx, by)) continue;
+        bullets.push({ x: bx, y: by, ang: ang, style: st, r: Math.max(1, b1[5] || 10) });
+      }
+      if (s0 !== s1) for (bid in s0._b) {
+        if (s1._b[bid]) continue;
+        b0 = s0._b[bid];
+        var st0 = STYLES[b0[4]] || 'ink', ang0 = (b0[3] || 0) / 100, dt0 = rtc - s0.t;
+        if (dt0 > span * 0.6) continue;
+        var x0 = b0[1] + Math.cos(ang0) * STYLE_SPEED[st0] * dt0, y0 = b0[2] + Math.sin(ang0) * STYLE_SPEED[st0] * dt0;
+        if (!isWall(x0, y0)) bullets.push({ x: x0, y: y0, ang: ang0, style: st0, r: Math.max(1, b0[5] || 10) });
+      }
+      // lob'lar
+      lobs.length = 0;
+      function pushLob(l, snapT) {
+        var t = l[5] / 100 + (rtc - snapT), dur = Math.max(0.05, l[6] / 100);
+        if (t >= dur) return;
+        lobs.push({ sx: l[1], sy: l[2], tx: l[3], ty: l[4], t: t, dur: dur, h: l[7], style: l[8] ? 'inkbomb' : 'bubble', team: l[9] ? 'red' : 'blue', splash: Math.max(1, l[10]) });
+      }
+      for (bid in s1._l) pushLob(s1._l[bid], s1.t);
+      if (s0 !== s1) for (bid in s0._l) if (!s1._l[bid]) pushLob(s0._l[bid], s0.t);
+      // mürekkep bulutları
+      zones.length = 0;
+      if (Array.isArray(s1.zones)) for (i = 0; i < s1.zones.length; i++) {
+        var z = s1.zones[i];
+        if (!Array.isArray(z) || !(z[4] > time)) continue;
+        zones.push({ id: z[0], x: z[1], y: z[2], r: Math.max(1, z[3]), until: z[4], born: Math.min(z[5], time), team: z[6] ? 'red' : 'blue' });
+      }
+      // inciler
+      pearls.length = 0;
+      for (bid in s1._p) {
+        var p1 = s1._p[bid], p0 = s0._p[bid] || p1;
+        pearls.push({ id: p1[0], x: lerp(p0[1], p1[1], clamp(a, 0, 1)), y: lerp(p0[2], p1[2], clamp(a, 0, 1)), ph: (p1[0] * 1.7) % PI2 });
+      }
+      if (s0 !== s1) for (bid in s0._p) if (!s1._p[bid] && a < 0.5) { var pp = s0._p[bid]; pearls.push({ id: pp[0], x: pp[1], y: pp[2], ph: (pp[0] * 1.7) % PI2 }); }
+      match.clamT = clamp((+s1.ck || 0) - since1, 0, PEARL_INTERVAL);
+      match.clamOpen = Math.max(0, (+s1.co || 0) - Math.max(0, since1));
+    }
+    function clientFxUnit(id) { return id ? cUnits[id] || null : null; }
+    function str(v, max) { return typeof v === 'string' && v.length <= max ? v : null; }
+    function runFx(o) {
+      if (!o || typeof o !== 'object') return;
+      var x = +o.x, y = +o.y;
+      switch (o.k) {
+        case 's': {
+          if (!isFinite(x) || !isFinite(y) || !str(o.n, 20)) return;
+          var mine = false;
+          if (me && Array.isArray(o.u)) for (var i = 0; i < o.u.length; i++) if (o.u[i] === me.id) mine = true;
+          var so = { isPlayer: mine };
+          if (str(o.c, 20)) so.charId = o.c;
+          if (isFinite(o.v)) so.vol = clamp(+o.v, 0, 1);
+          sfx(o.n, x, y, so);
+          break;
+        }
+        case 'b':
+          if (!isFinite(x) || !isFinite(y) || !str(o.c, 40)) return;
+          burst(x, y, clamp(o.n | 0, 0, 40), o.c, num(o.s, 0, 2000), num(o.z, 0.5, 40), o.d === 'bubble' || o.d === 'ink' ? o.d : undefined);
+          break;
+        case 'r':
+          if (!isFinite(x) || !isFinite(y) || !str(o.c, 40)) return;
+          addRing(x, y, num(o.a, 0, 2000), num(o.b, 0, 2000), num(o.d, 0.05, 3), o.c, num(o.w, 1, 40));
+          break;
+        case 'e':
+          if ((o.ty !== 'beam' && o.ty !== 'zap') || !isFinite(x) || !isFinite(y) || !isFinite(o.x2) || !isFinite(o.y2)) return;
+          addLineFx(o.ty, x, y, +o.x2, +o.y2, num(o.d, 0.05, 3), num(o.w, 0, 100));
+          break;
+        case 'h': case 'hl': {
+          var tu = clientFxUnit(o.t), su = clientFxUnit(o.s), amt = Math.round(num(o.a, 0, 1e6));
+          if (!tu) return;
+          if (o.k === 'h') {
+            tu.flash = 1;
+            if (tu === me || (su && su === me)) addText(tu.x, tu.y - tu.r - 12, amt, tu === me ? '#ff7070' : '#ffffff');
+            burst(tu.x, tu.y, 6, tu.ch.color, 160, 6);
+            if (tu === me) sfx('playerHurt', null, null, { isPlayer: true });
+            if (su === me) stats.damageDealt += amt;
+          } else {
+            if (tu === me || (su && su === me)) addText(tu.x, tu.y - tu.r - 12, '+' + amt, '#7dffa8');
+            burst(tu.x, tu.y, 6, '#7dffa8', 100, 5, 'bubble');
+          }
+          break;
+        }
+        case 'k': {
+          var ku = clientFxUnit(o.a), vu = clientFxUnit(o.v);
+          if (!vu) return;
+          killFx(isFinite(x) ? x : vu.x, isFinite(y) ? y : vu.y, vu.ch.color);
+          emit('kill', { killerName: ku ? labelName(ku) : 'Okyanus', killerTeam: ku ? ku.team : null, victimName: labelName(vu), victimTeam: vu.team });
+          break;
+        }
+      }
+    }
+    function readLocalMove() {
+      var mx = 0, my = 0;
+      if (inputBlocked) return { x: 0, y: 0 };
+      if (keys.KeyW || keys.ArrowUp) my -= 1;
+      if (keys.KeyS || keys.ArrowDown) my += 1;
+      if (keys.KeyA || keys.ArrowLeft) mx -= 1;
+      if (keys.KeyD || keys.ArrowRight) mx += 1;
+      if (vin.active) { mx += vin.moveX || 0; my += vin.moveY || 0; }
+      var ml = Math.sqrt(mx * mx + my * my);
+      if (ml > 1) { mx /= ml; my /= ml; }
+      return { x: mx, y: my };
+    }
+    // istemci: yerel girdiyi NetInput'a çevir ve gönder (~30 Hz, dokunuş/süperde hemen)
+    function clientInput(dt, mv) {
+      var p = player, vActive = vin.active && !inputBlocked;
+      var range = p.k ? p.k.range : 500;
+      var ax = 0, ay = 0, show = false, ang = p.angle || 0, tx = p.x, ty = p.y;
+      var vax = vActive ? (vin.aimX || 0) : 0, vay = vActive ? (vin.aimY || 0) : 0, vmag = Math.sqrt(vax * vax + vay * vay);
+      if (vmag > 0.2) {
+        ax = vax; ay = vay; show = true; ang = Math.atan2(vay, vax);
+        var rr = range * clamp(vmag, 0.25, 1); tx = p.x + Math.cos(ang) * rr; ty = p.y + Math.sin(ang) * rr;
+      } else if (mouse.active && !vin.active && !inputBlocked) {
+        var w = screenToWorld(mouse.x, mouse.y), dx = w.x - p.x, dy = w.y - p.y, d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 1) {
+          var pw = clamp(d / range, 0.21, 1); // fare her zaman elle nişan (otomatik nişan eşiğinin üstünde)
+          ax = dx / d * pw; ay = dy / d * pw; show = true; ang = Math.atan2(dy, dx); tx = w.x; ty = w.y;
+        }
+      }
+      aimInfo.show = show && !p.dead && !p.placeholder && !match.over; aimInfo.ang = ang; aimInfo.tx = tx; aimInfo.ty = ty;
+      if (inputBlocked) { attackQueued = false; superQueued = false; }
+      var vs = vActive && !!vin.super;
+      if (vs && !prevVSuper) superQueued = true;
+      prevVSuper = vs;
+      if (superQueued) { superQueued = false; netIn.superPresses++; inputDirty = true; }
+      if (attackQueued) { attackQueued = false; netIn.attackTaps++; inputDirty = true; }
+      netIn.moveX = r2(mv.x); netIn.moveY = r2(mv.y); netIn.aimX = r2(ax); netIn.aimY = r2(ay);
+      netIn.attack = !inputBlocked && (mouse.down || (vActive && !!vin.attack));
+      netIn.touch = !!vin.active;
+      var key = netIn.moveX + ',' + netIn.moveY + ',' + netIn.aimX + ',' + netIn.aimY + ',' + netIn.attack;
+      inputSendT -= dt; inputKeepT -= dt;
+      if (!onLocalInput || match.over) return;
+      if (inputDirty || (key !== lastSentKey && inputSendT <= 0) || inputKeepT <= 0) {
+        inputDirty = false; lastSentKey = key; inputSendT = 1 / 30; inputKeepT = 0.25;
+        var out = { moveX: netIn.moveX, moveY: netIn.moveY, aimX: netIn.aimX, aimY: netIn.aimY, attack: netIn.attack,
+          attackTaps: netIn.attackTaps, superPresses: netIn.superPresses, touch: netIn.touch };
+        try { onLocalInput(out); } catch (err) { if (window.console) console.error(err); }
+      }
+    }
+    function clientUpdate(dt) {
+      var nowS = nowMs() / 1000;
+      if (snaps.length && clockOff != null) {
+        var rt = nowS + clockOff - CL_DELAY;
+        if (rt > time) time = rt;
+      } else time += dt;
+      // en yeni snapshot: HUD ve yerel olaylar
+      var newest = snaps.length ? snaps[snaps.length - 1] : null;
+      if (newest && newest !== lastNewest) {
+        lastNewest = newest;
+        match.timeLeft = +newest.timeLeft || 0; match.blue = newest.blue | 0; match.red = newest.red | 0;
+        match.countdownTeam = newest.countdownTeam === 'blue' || newest.countdownTeam === 'red' ? newest.countdownTeam : null;
+        match.countdown = match.countdownTeam ? +newest.countdown || 0 : null;
+        if (match.countdownTeam && !match.over) {
+          var tickS = Math.ceil(match.countdown);
+          if (tickS !== match.tickS && tickS > 0) { match.tickS = tickS; sfx('countdownTick'); }
+        } else match.tickS = null;
+        var oe = me && newest._u[me.id];
+        if (oe) {
+          ownHud.hp = +oe.h || 0; ownHud.maxHp = me.maxHp; ownHud.ammo = +oe.am || 0; ownHud.superCharge = +oe.s || 0;
+          ownHud.pearls = oe.p | 0; ownHud.dead = oe.d != null; ownHud.respawnT = +oe.d || 0;
+          me.hp = ownHud.hp; me.ammo = ownHud.ammo; me.superCharge = ownHud.superCharge; me.pearls = ownHud.pearls;
+          me.dead = ownHud.dead; me.respawnT = ownHud.respawnT;
+          if (!match.over) {
+            if (prevOwnSc != null && prevOwnSc < 1 && ownHud.superCharge >= 1 && !ownHud.dead) { emit('superReady', {}); sfx('superReady', null, null, { isPlayer: true }); }
+            if (prevOwnAmmo != null && !ownHud.dead && Math.floor(ownHud.ammo) > Math.floor(prevOwnAmmo) && ownHud.ammo > prevOwnAmmo) sfx('reload', null, null, { isPlayer: true });
+          }
+          prevOwnSc = ownHud.superCharge; prevOwnAmmo = ownHud.ammo;
+        }
+      }
+      clientInterpolate(time);
+      // zamanı gelen efekt/ses olayları
+      while (fxQueue.length && (fxQueue[0].t <= time + 0.001 || fxQueue.length > 30)) {
+        var batch = fxQueue.shift();
+        for (var fi = 0; fi < batch.list.length && fi < 200; fi++) runFx(batch.list[fi]);
+      }
+      // maç sonu
+      if (pendingOver && !match.over && pendingOver.t <= time + 0.001) {
+        var ov = pendingOver.over;
+        match.over = true;
+        match.blue = isFinite(ov.blue) ? ov.blue | 0 : match.blue; match.red = isFinite(ov.red) ? ov.red | 0 : match.red;
+        match.winner = ov.winner === 'blue' || ov.winner === 'red' ? ov.winner : null;
+        emitHud();
+        var result = !match.winner ? 'draw' : match.winner === localTeam ? 'win' : 'lose';
+        sfx(result);
+        var ms = ov.stats && localPlayerId != null && ov.stats[localPlayerId];
+        var so = ms && typeof ms === 'object' ? { kills: num(ms.kills, 0, 1e6) | 0, deaths: num(ms.deaths, 0, 1e6) | 0, pearlsCollected: num(ms.pearlsCollected, 0, 1e6) | 0, damageDealt: Math.round(num(ms.damageDealt, 0, 1e9)) } : statsOut(stats);
+        emit('gameOver', { result: result, blueScore: match.blue, redScore: match.red, stats: so });
+      }
+      // kendi birimi: hafif hareket tahmini
+      var mv = readLocalMove();
+      if (me && me.seen) {
+        var srv = newest && newest._u[me.id];
+        if (options.predict !== false && srv && !me.dead && !me.leap && !me.dash && !match.over) {
+          var spd = me.k.speed * (time < me.slowUntil ? 0.55 : 1) * (isInflated(me) ? 0.85 : 1), rb = bodyR(me);
+          if (!pred) pred = { x: me.x, y: me.y };
+          pred.x += mv.x * spd * dt; pred.y += mv.y * spd * dt;
+          resolveWalls(pred, rb);
+          var lag = clamp(0.08 + (nowS + clockOff - newest.t), 0.05, 0.3);
+          var tgt = { x: srv.x + mv.x * spd * lag, y: srv.y + mv.y * spd * lag };
+          resolveWalls(tgt, rb);
+          var ex = tgt.x - pred.x, ey = tgt.y - pred.y;
+          if (ex * ex + ey * ey > 160 * 160) { pred.x = tgt.x; pred.y = tgt.y; }
+          else { var kf = 1 - Math.exp(-8 * dt); pred.x += ex * kf; pred.y += ey * kf; }
+          me.x = pred.x; me.y = pred.y;
+          me.inBush = tileAtWorld(me.x, me.y) === BUSH;
+          if (Math.abs(mv.x) + Math.abs(mv.y) > 0.1) { me.moving = true; me.mx = mv.x; me.my = mv.y; }
+        } else pred = null;
+        if (aimInfo.show && !me.dead) me.angle = aimInfo.ang;
+      }
+      // süs parçacıkları (hareket kabarcıkları, atlayış/atılma izi, mürekkep bulutu)
+      for (var i = 0; i < units.length; i++) {
+        var u = units[i];
+        if (!u.seen || u.dead) continue;
+        u.flash = Math.max(0, u.flash - dt * 6);
+        if (u.moving) u.walk += dt;
+        if (u.leap) { if (Math.random() < dt * 20) addParticle(u.x + rand(-12, 12), u.y - leapHeight(u) + rand(-8, 8), rand(-20, 20), rand(10, 40), 0.5, rand(3, 6), 'rgba(230,250,255,0.85)', 'bubble'); }
+        else if (u.dash) addParticle(u.x + rand(-10, 10), u.y + rand(-10, 10), 0, 0, 0.4, rand(5, 10), 'rgba(220,245,255,0.8)', 'bubble');
+        else if (u.moving && Math.random() < dt * 3) {
+          var ca = Math.cos(u.angle), sa = Math.sin(u.angle);
+          addParticle(u.x - ca * u.r, u.y - sa * u.r, rand(-10, 10), rand(-30, -10), 0.8, rand(2, 4), 'rgba(255,255,255,0.6)', 'bubble');
+        }
+      }
+      for (i = 0; i < zones.length; i++) {
+        var z = zones[i];
+        if (Math.random() < dt * 12) addParticle(z.x + rand(-z.r, z.r) * 0.7, z.y + rand(-z.r, z.r) * 0.7, rand(-20, 20), rand(-20, 20), 1.0, rand(12, 24), 'rgba(50,20,70,0.5)', 'ink');
+      }
+      updateFx(dt);
+      clientInput(dt, mv);
+      updateCamera(dt);
     }
 
     // ================= çizim =================
@@ -1740,9 +2336,9 @@
         // isim
         ctx.font = 'bold 12px "Trebuchet MS", Arial, sans-serif';
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,15,30,0.85)';
-        ctx.strokeText(u.name, sx, top - 13);
+        ctx.strokeText(labelName(u), sx, top - 13);
         ctx.fillStyle = u.isPlayer ? '#ffffff' : TEAM_COLOR[u.team];
-        ctx.fillText(u.name, sx, top - 13);
+        ctx.fillText(labelName(u), sx, top - 13);
         // inci sayısı
         if (u.pearls > 0) {
           var py = top - 32;
@@ -1818,7 +2414,7 @@
       var vis = [];
       for (i = 0; i < units.length; i++) {
         var u = units[i];
-        if (u.dead || (isHidden(u, 'blue') && !u.leap)) continue;
+        if (u.dead || u.seen === false || (isHidden(u, player.team) && !u.leap)) continue;
         if (u.x < x0 - 120 || u.x > x1 + 120 || u.y < y0 - 120 || u.y > y1 + 120) continue;
         vis.push(u);
       }
@@ -1880,13 +2476,28 @@
       sfxCount = {};
       if (!(dt > 0)) dt = 0;
       if (dt > 0.25) dt = 0.25;
-      acc += dt;
-      var n = 0;
-      while (acc >= STEP && n < 8) { update(STEP); acc -= STEP; n++; }
-      if (n >= 8) acc = 0;
+      if (IS_CLIENT) {
+        try { clientUpdate(dt); } catch (err) { if (window.console) console.error(err); }
+      } else stepSim(dt, 8);
       try { render(); } catch (err) { if (window.console) console.error(err); }
       hudT -= dt;
       if (hudT <= 0 && !match.over) { hudT = 0.1; emitHud(); }
+    }
+    function stepSim(dt, maxSteps) {
+      acc += dt;
+      var n = 0;
+      while (acc >= STEP && n < maxSteps) { update(STEP); acc -= STEP; n++; }
+      if (n >= maxSteps) acc = 0;
+    }
+    // host: sekme arka plandayken requestAnimationFrame durur; simülasyon zamanlayıcıyla sürer
+    var bgTimer = 0;
+    function hostBgTick() {
+      if (!running || destroyed || paused) return;
+      var now = nowMs();
+      if (now - last < 300) return;
+      var dt = Math.min(1, (now - last) / 1000); last = now;
+      sfxCount = {};
+      stepSim(dt, 60);
     }
     function nowMs() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
 
@@ -1917,7 +2528,7 @@
     }
     function onKeyDown(e) {
       var c = keyCode(e);
-      if (!GAME_KEYS[c] || paused || !running || options.demo) return;
+      if (!GAME_KEYS[c] || paused || !running || options.demo || inputBlocked) return;
       keys[c] = true;
       if ((c === 'Space' || c === 'KeyE') && !e.repeat) superQueued = true;
       if (c === 'Space' || c.indexOf('Arrow') === 0) e.preventDefault();
@@ -1939,7 +2550,8 @@
     function onMouseDown(e) {
       if (fakeMouse(e)) return;
       setMouse(e);
-      if (e.button === 0) mouse.down = true;
+      if (inputBlocked) return;
+      if (e.button === 0) { mouse.down = true; if (IS_CLIENT) attackQueued = true; }
       else if (e.button === 2) superQueued = true;
     }
     function onMouseUp(e) { if (e.button === 0) mouse.down = false; }
@@ -1985,19 +2597,29 @@
         emitHud();
         sfx('matchStart');
         raf = requestAnimationFrame(frame);
+        if (IS_HOST && window.setInterval && !bgTimer) bgTimer = window.setInterval(hostBgTick, 100);
       },
       pause: function () {
+        if (IS_MP) {
+          // çok oyunculu: oyun durmaz, yalnızca yerel girdi kapanır
+          inputBlocked = true; keys = {}; mouse.down = false; superQueued = false; attackQueued = false;
+          vin.attack = false; vin.super = false; vin.moveX = vin.moveY = vin.aimX = vin.aimY = 0;
+          return;
+        }
         if (!running || paused) return;
         paused = true; cancelAnimationFrame(raf);
         keys = {}; mouse.down = false; superQueued = false; attackQueued = false;
       },
       resume: function () {
+        if (IS_MP) { inputBlocked = false; return; }
         if (!running || !paused || destroyed) return;
         paused = false; last = nowMs(); acc = 0;
         raf = requestAnimationFrame(frame);
       },
       destroy: function () {
         destroyed = true; running = false;
+        if (bgTimer && window.clearInterval) window.clearInterval(bgTimer);
+        bgTimer = 0;
         cancelAnimationFrame(raf);
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
@@ -2025,7 +2647,14 @@
       },
       resize: resize,
       // hata ayıklama / test için (sözleşme dışı, isteğe bağlı)
-      _debug: function () { return { time: time, units: units, pearls: pearls, match: match, stats: stats }; }
+      // çok oyunculu (host)
+      setRemoteInput: setRemoteInput,
+      getSnapshot: getSnapshot,
+      removePlayer: removePlayer,
+      // çok oyunculu (istemci)
+      applySnapshot: applySnapshot,
+      mode: MODE,
+      _debug: function () { return { time: time, units: units, pearls: pearls, match: match, stats: stats, mode: MODE, player: player, bullets: bullets, snaps: snaps.length, clockOff: clockOff, recv: pRecv, applied: pApplied, ownHud: ownHud }; }
     };
   };
 })();

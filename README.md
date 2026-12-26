@@ -2,12 +2,14 @@
 
 Tarayıcıda oynanan, yukarıdan görünümlü **3'e 3 takım nişancı oyunu**. Savaşçılar deniz canlılarıdır,
 arena ise mercan resifleri ve deniz yosunlarıyla dolu bir deniz tabanıdır. Tüm karakterler, çizimler ve
-harita bu proje için özgün olarak kodla (Canvas 2D) çizilmiştir; harici resim, ses ya da internet bağlantısı gerekmez.
+harita bu proje için özgün olarak kodla (Canvas 2D) çizilmiştir; harici resim ya da ses dosyası yoktur. Tek oyunculu mod internetsiz çalışır;
+**çok oyunculu** mod için internet gerekir.
 
 ## Nasıl açılır?
 
 1. Klasördeki **`index.html`** dosyasına çift tıklayın (Chrome, Edge, Firefox veya Safari ile açılır).
-2. **Oyna** → karakterini seç → **Savaşa Başla**.
+2. **Tek Oyuncu** → karakterini seç → **Savaşa Başla**.
+3. Arkadaşlarınla oynamak için **Çok Oyunculu**'ya bas (aşağıdaki bölüme bakın).
 
 Sunucu ya da kurulum gerekmez; dosya doğrudan `file://` ile çalışır. İsterseniz klasörü herhangi bir
 statik sunucuyla da yayınlayabilirsiniz (ör. telefondan oynamak için).
@@ -25,7 +27,7 @@ statik sunucuyla da yayınlayabilirsiniz (ör. telefondan oynamak için).
 | `Enter` | Menüde ilerle / seçili karakterle başla |
 | `M` | Sesi aç / kapat |
 
-Pencereden çıkınca veya sekme değiştirince oyun otomatik duraklar.
+Tek oyunculuda pencereden çıkınca veya sekme değiştirince oyun otomatik duraklar (çok oyunculuda maç durmaz).
 
 ### Dokunmatik (telefon / tablet)
 - **Ekranın sol yarısı:** başparmağınızı nereye koyarsanız hareket joystick'i orada belirir (yüzen joystick)
@@ -49,9 +51,41 @@ Pencereden çıkınca veya sekme değiştirince oyun otomatik duraklar.
   Çentikli ekranlarda arayüz güvenli alan boşluklarına (safe area) göre yerleşir.
 - Uygulamadan çıkınca veya sekme değiştirince maç otomatik duraklar.
 
+## Çok Oyunculu
+
+Arkadaşlarınla internet üzerinden aynı maçta oynayabilirsin (bilgisayar ve telefon karışık olabilir).
+
+1. Ana menüde **Çok Oyunculu**'ya bas ve bir takma ad yaz (en fazla 12 karakter; tarayıcıda hatırlanır).
+2. **Oda kurmak için:** **Oda Kur**'a bas. Lobinin üstünde 6 karakterlik bir **oda kodu** (ör. `K7XM2P`) çıkar;
+   **Kopyala** ile kopyalayıp arkadaşlarına gönder.
+3. **Odaya katılmak için:** kodu **Kod ile Katıl** kutusuna yaz ve **Katıl**'a bas. Kod yanlışsa
+   "Oda bulunamadı" uyarısı çıkar.
+4. Lobide herkes **karakterini** seçer, isterse **takım değiştirir** (Mavi / Kırmızı, takım başına en fazla 3 kişi)
+   ve **Hazır**'a basar.
+5. **Odadaki herkes hazır olunca** (en az 2 oyuncu) 3 saniyelik geri sayım başlar ve maç açılır. Sayım sırasında
+   biri "Hazır Değil" derse veya odadan çıkarsa sayım iptal olur.
+6. Maç bitince sonuç ekranı görünür; birkaç saniye sonra (veya **Lobiye Dön** ile) herkes lobiye döner,
+   hazır durumları sıfırlanır ve yeni maç için tekrar **Hazır** denir.
+
+Kurallar ve notlar:
+- Bir odada en fazla **6 insan oyuncu** olur. 3'e 3 takımlardaki boş yerleri **botlar** doldurur.
+  Maç sırasında odadan çıkan oyuncunun yerine bot geçer; maça sonradan katılınamaz (maç bitince katılabilirsin).
+- Çok oyunculu maçta duraklat menüsü oyunu durdurmaz (oyun arka planda sürer); oradan **Odadan Ayrıl** seçilebilir.
+- **İnternet bağlantısı gerekir.** Oyuncular birbirine doğrudan (WebRTC, eşler arası) bağlanır; bağlantının
+  kurulması için PeerJS'in ücretsiz genel sunucusu kullanılır. Ayrı bir oyun sunucusu yoktur.
+- Maçı **odayı kuran kişinin** tarayıcısı yönetir: oda sahibi **sekmeyi açık ve önde tutmalı**. Sekme arka plana
+  alınırsa veya telefon kilitlenirse oyun herkes için yavaşlar / takılır.
+- **Oda sahibi ayrılırsa oda kapanır** (oda sahibi devri yoktur); diğer oyuncular "Oda sahibi ayrıldı" mesajıyla
+  çok oyunculu ekranına döner.
+- Bazı ağlarda doğrudan bağlantı kurulamayabilir: özellikle **mobil operatör (4G/5G) ağları**, kurumsal / okul
+  ağları ve sıkı güvenlik duvarları (simetrik NAT / CGNAT). Bağlanamazsan aynı Wi-Fi'ye geçmeyi veya oda sahibini
+  değiştirmeyi dene. Gecikme (ping) lobide her oyuncunun yanında görünür.
+- Çok oyunculu mod sayfanın bir web sunucusundan (ör. GitHub Pages) açılmasını gerektirir; `file://` ile de
+  çalışabilir ama PeerJS kütüphanesi internetten yüklenir — yüklenemezse sadece tek oyunculu mod açık kalır.
+
 ## Oyun modu: İnci Avı
 
-- Takımınız **mavi** (alt taraf): siz + 2 bot. Rakip takım **kırmızı** (üst taraf): 3 bot.
+- Tek oyunculuda takımınız **mavi** (alt taraf): siz + 2 bot. Rakip takım **kırmızı** (üst taraf): 3 bot.
 - Haritanın ortasındaki **dev istiridye** her 7 saniyede bir inci çıkarır. İncinin üzerinden geçerek toplayın.
 - Ölen oyuncu taşıdığı tüm incileri yere saçar — rakipleri avlayıp incilerini kapın!
 - Bir takım **10 veya daha fazla** inciye ulaşırsa **15 saniyelik geri sayım** başlar. Sayım bittiğinde o takım
@@ -78,24 +112,28 @@ Pencereden çıkınca veya sekme değiştirince oyun otomatik duraklar.
 
 ```
 oyun/
-├── index.html          Sayfa iskeleti: oyun canvas'ı + tüm ekranlar (menü, seçim, HUD, duraklat, oyun sonu)
+├── index.html          Sayfa iskeleti: oyun canvas'ı + tüm ekranlar (menü, seçim, çok oyunculu, lobi, HUD,
+│                       duraklat, oyun sonu)
 ├── css/style.css       Görsel tasarım: okyanus arka planı, butonlar, kartlar, HUD, dokunmatik kontroller
 ├── js/characters.js    Karakter verileri (SeaEngine.CHARACTERS) ve canlıların Canvas çizimleri / portreler
 ├── js/engine.js        Oyun motoru (SeaEngine.createGame): harita, fizik, çarpışma, mermiler, yetenekler,
 │                       bot yapay zekâsı, inci kuralları, kamera, klavye/fare girdisi ve dünya çizimi
 ├── js/audio.js         Ses (SeaAudio): Web Audio API ile sentezlenen tüm efektler ve sualtı ambiyans müziği
-├── js/ui.js            Arayüz (SeaUI): ekran geçişleri, karakter seçimi, HUD, öldürme akışı,
-│                       oyun sonu ekranı ve dokunmatik joystick'ler
-├── js/main.js          Koordinatör: arayüz ile motoru birbirine bağlar (maç başlatma/bitirme, olayları HUD'a
-│                       aktarma, ESC ile duraklatma, odak kaybında otomatik duraklatma, menü arkasındaki demo maç)
+├── js/net.js           Ağ (SeaNet): PeerJS/WebRTC ile oda kurma/katılma (6 karakterlik kod), lobi durumu,
+│                       hazır → geri sayım → maç başlatma, girdi ve anlık görüntü (snapshot) iletimi, ping
+├── js/ui.js            Arayüz (SeaUI): ekran geçişleri, karakter seçimi, çok oyunculu ekranı ve lobi, HUD,
+│                       öldürme akışı, oyun sonu ekranı, bildirimler ve dokunmatik joystick'ler
+├── js/main.js          Koordinatör: arayüz, motor ve ağı birbirine bağlar (tek/çok oyunculu maç başlatma/bitirme,
+│                       host'ta snapshot yayını, istemcide snapshot uygulama, lobiye dönüş, ayrılma/kopma,
+│                       olayları HUD'a aktarma, ESC ile duraklatma, menü arkasındaki demo maç)
 ├── manifest.webmanifest Web uygulaması bildirimi (ana ekrana ekleme: tam ekran, yatay)
 ├── icon.svg            Uygulama / sekme simgesi
 ├── CONTRACT.md         Modüller arası sözleşme (API ve olay tanımları)
 └── README.md           Bu dosya
 ```
 
-Modüller birbirine yalnızca global nesneler üzerinden bağlıdır: `window.SeaEngine` (motor), `window.SeaAudio` (ses) ve `window.SeaUI`
-(arayüz). Ayrıntılı API için `CONTRACT.md` dosyasına bakın.
+Modüller birbirine yalnızca global nesneler üzerinden bağlıdır: `window.SeaEngine` (motor), `window.SeaAudio` (ses),
+`window.SeaNet` (ağ) ve `window.SeaUI` (arayüz). Ayrıntılı API için `CONTRACT.md` dosyasına bakın.
 
 ## Ses
 
