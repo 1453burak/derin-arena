@@ -1944,6 +1944,13 @@
     }
 
     // ================= çizim =================
+    // Tema kancalarına verilen salt-okunur görünüm bilgisi (oyun başına bir nesne; kare başı yeniden doldurulur)
+    var themeView = {
+      x0: 0, y0: 0, x1: 0, y1: 0, zoom: 1, dpr: 1, cssW: 0, cssH: 0, quality: 2, time: 0, demo: !!options.demo,
+      mapW: MAP_W, mapH: MAP_H, tile: TILE, walls: CORALS,
+      clam: { x: CLAM.x, y: CLAM.y, lift: 14 },
+      spawns: { blue: { x: MAP_W / 2, y: MAP_H - 200 }, red: { x: MAP_W / 2, y: 200 } }
+    };
     function drawCorals(x0, y0, x1, y1) {
       var i, cr, c0 = Math.floor(x0 / TILE) - 1, c1 = Math.floor(x1 / TILE) + 1, r0 = Math.floor(y0 / TILE) - 1, r1 = Math.floor(y1 / TILE) + 1;
       var vis = [];
@@ -2068,6 +2075,7 @@
       }
       // üst kabuk (açılınca yukarı kalkar)
       var lift = 14 + open * 26 + soon * 6;
+      themeView.clam.lift = lift;
       ctx.translate(0, -lift);
       var sg = ctx.createLinearGradient(x, y - 50, x, y + 30);
       sg.addColorStop(0, '#b9a6ff'); sg.addColorStop(1, '#7d67c4');
@@ -2400,10 +2408,17 @@
         ctx.restore();
       }
 
+      var themed = SE.hasThemes && SE.hasThemes();
+      if (themed) {
+        var tv = themeView;
+        tv.x0 = x0; tv.y0 = y0; tv.x1 = x1; tv.y1 = y1; tv.zoom = zoom; tv.dpr = dpr;
+        tv.cssW = cssW; tv.cssH = cssH; tv.quality = qLevel; tv.time = time;
+      }
       var bushes = visibleBushes(x0, y0, x1, y1);
       drawBushBase(bushes);
       drawClam();
       for (var i = 0; i < zones.length; i++) drawZone(zones[i]);
+      if (themed) SE.callThemeHook('drawWorldGround', ctx, themeView, time);
       for (i = 0; i < pearls.length; i++) {
         var pr = pearls[i];
         if (pr.x > x0 - 40 && pr.x < x1 + 40 && pr.y > y0 - 40 && pr.y < y1 + 40) drawPearl(pr.x, pr.y, 11, pr.ph);
@@ -2425,6 +2440,7 @@
         if (b.x > x0 - 60 && b.x < x1 + 60 && b.y > y0 - 60 && b.y < y1 + 60) drawBullet(b);
       }
       drawCorals(x0, y0, x1, y1);
+      if (themed) SE.callThemeHook('drawWorldTop', ctx, themeView, time);
       drawBushFronds(bushes, player.inBush && !player.dead);
       for (i = 0; i < vis.length; i++) if (vis[i].leap) drawUnit(vis[i], 1);
       for (i = 0; i < lobs.length; i++) drawLob(lobs[i]);
@@ -2451,6 +2467,7 @@
         ctx.beginPath(); ctx.moveTo(bx, 0); ctx.lineTo(bx + 90, 0); ctx.lineTo(bx + 340, cssH); ctx.lineTo(bx + 160, cssH); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
+      if (themed) SE.callThemeHook('drawScreen', ctx, cssW, cssH, time, themeView);
       drawLabels(vis);
       // hasar yazıları
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

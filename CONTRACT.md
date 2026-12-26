@@ -211,3 +211,37 @@ SeaNet.endMatch()                           // host: maç bitti → herkes lobiy
   `onLobbyChange({charId?, team?, ready?})`, `onLeaveRoom()`.
 - Çok oyunculu maçta duraklatma menüsü oyunu DURDURMAZ (sadece menü açar), "Odadan Ayrıl" seçeneği gösterir.
 - Maç sonu ekranında çok oyunculuda "Lobiye Dön" (otomatik de döner) gösterilir.
+
+---------------------------------------------------------------------------------------------------
+# Tema kancaları (kozmetik temalar)
+
+Genel, kalıcı süsleme altyapısı (`js/characters.js` + `js/engine.js`). İçinde HİÇBİR temaya özgü kod yoktur.
+Temalar ayrı dosyalarda yaşar (`js/themes/<id>.js`, `css/themes/<id>.css`) ve sadece görseldir: oynanış,
+çarpışma, denge, ağ protokolü ve snapshot DEĞİŞMEZ. Her istemci temayı kendisi seçer (karışık durumlar sorunsuzdur).
+Hiç tema kayıtlı değilse kancalar çağrılmaz; oyun birebir eskisi gibi çizilir.
+
+```js
+SeaEngine.registerTheme({
+  id: 'ornek',                                   // <body>'ye 'theme-ornek' sınıfı eklenir (temanın CSS'i bununla kapsamlanır)
+  decorateCreature(ctx, charId, r, angle, t, opts, frame) {},
+  drawWorldGround(ctx, view, t) {},              // dünya uzayı: istiridye/alanlardan sonra, inci ve birimlerden önce
+  drawWorldTop(ctx, view, t) {},                 // dünya uzayı: mercan duvarlarından hemen sonra (duvar süsleri)
+  drawScreen(ctx, w, h, t, view) {}              // ekran uzayı (CSS px, dpr ölçekli): ışık hüzmelerinden sonra, isim/can barlarından önce
+});
+SeaEngine.themes        // kayıtlı temalar (salt okunur)
+SeaEngine.hasThemes()   // bool
+```
+- `decorateCreature`, `drawCreature` içinde gövde çizildikten SONRA (vuruş parlamasından önce) çağrılır; bu yüzden
+  oyun içinde ve seçim/lobi portrelerinde (`drawCharacterPortrait`) aynı şekilde uygulanır. `ctx` canlının yerel
+  çizim çerçevesindedir: `frame.view === 'side'` (köpekbalığı, balon, kılıç, yunus: döndürülmüş, +x yönüne bakar,
+  sola bakarken `frame.flipped` ve y ekseni ters), `'top'` (yengeç: döndürülmüş, kıskaçlar +x), `'front'`
+  (ahtapot, denizanası: döndürülmemiş; `frame.lx/ly` bakış yönü). `r` gövde yarıçapı, `t` animasyon zamanı.
+  `opts.portrait` portrede `true` olabilir. `frame` nesnesi yeniden kullanılır, saklanmamalıdır.
+- `view` (salt okunur, kare başı güncellenir): `{ x0, y0, x1, y1 /*görünen dünya alanı*/, zoom, dpr, cssW, cssH,
+  quality /*0 düşük,1 orta,2 tam — uyarlanır kalite*/, time, demo, mapW, mapH, tile,
+  walls /*[{x,y,c,r,right,down}] mercan karoları*/, clam: {x, y, lift /*üst kabuğun yukarı kalkışı*/},
+  spawns: { blue:{x,y}, red:{x,y} } }`.
+- Her kanca çağrısı `ctx.save()/restore()` ve `try/catch` ile sarılır; hata veren kanca o tema için kapatılır
+  (konsola bir kez uyarı). Kancalar kare başına büyük nesne üretmemeli (telefon performansı).
+- Tema script'leri `engine.js`/`ui.js`'den sonra, `main.js`'den önce yüklenir; temayı kapatmak için
+  index.html'deki iki satırı (`<link>` + `<script>`) kaldırmak yeterlidir, başka hiçbir özellik temaya bağlı değildir.

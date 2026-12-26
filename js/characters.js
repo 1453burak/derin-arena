@@ -478,6 +478,46 @@
     ctx.beginPath(); ctx.arc(L * 0.72, -r * 0.48, r * 0.06, 0, Math.PI * 2); ctx.fill();
   }
 
+  // ---------- Tema kancaları (genel süsleme altyapısı) ----------
+  // Temalar SADECE görseldir: oynanışa, çarpışmaya, ağ protokolüne dokunmaz. Hiç tema kayıtlı değilse
+  // hiçbir kanca çağrılmaz (tek bir uzunluk kontrolü) ve oyun aynen eskisi gibi çizilir.
+  // Ayrıntılar: CONTRACT.md -> "Tema kancaları".
+  var THEMES = SE.themes = [];
+  SE.registerTheme = function (theme) {
+    if (!theme || typeof theme !== 'object') return;
+    for (var i = 0; i < THEMES.length; i++) if (THEMES[i] === theme || (theme.id && THEMES[i].id === theme.id)) return;
+    theme._off = {};
+    THEMES.push(theme);
+    if (theme.id && typeof document !== 'undefined') {
+      var cls = 'theme-' + String(theme.id).replace(/[^a-z0-9_-]/gi, '');
+      var addCls = function () { if (document.body) document.body.classList.add(cls); };
+      if (document.body) addCls();
+      else document.addEventListener('DOMContentLoaded', addCls);
+    }
+  };
+  SE.hasThemes = function () { return THEMES.length > 0; };
+  // Kancayı tüm temalarda çağırır. Her çağrı ctx.save/restore + try/catch ile sarılır: bir tema hatası
+  // oyunu bozamaz; hata veren kanca o tema için kapatılır (konsola bir kez uyarı yazılır).
+  SE.callThemeHook = function (name, ctx, a, b, c, d, e, f) {
+    for (var i = 0; i < THEMES.length; i++) {
+      var th = THEMES[i], fn = th[name];
+      if (typeof fn !== 'function' || th._off[name]) continue;
+      if (ctx) ctx.save();
+      try { fn.call(th, ctx, a, b, c, d, e, f); }
+      catch (err) {
+        th._off[name] = true;
+        if (window.console) console.warn('[Tema] "' + (th.id || '?') + '" ' + name + ' kapatıldı:', err);
+      }
+      if (ctx) ctx.restore();
+    }
+  };
+  // decorateCreature'a verilen çizim çerçevesi (her çağrıda yeniden kullanılır, kare başı nesne üretilmez)
+  var FRAME = { view: 'front', lx: 0, ly: 0, flipped: false };
+  function decorate(ctx, id, r, angle, t, opts, view, lx, ly, flipped) {
+    FRAME.view = view; FRAME.lx = lx; FRAME.ly = ly; FRAME.flipped = flipped;
+    SE.callThemeHook('decorateCreature', ctx, id, r, angle, t, opts, FRAME);
+  }
+
   var SIDE_VIEW = { kopekbaligi: drawShark, balon: drawPuffer, kilic: drawSwordfish, yunus: drawDolphin };
 
   /**
@@ -492,18 +532,25 @@
     if (opts.alpha != null) ctx.globalAlpha *= opts.alpha;
     var lx = Math.cos(angle), ly = Math.sin(angle);
     if (opts.portrait) { lx = 0; ly = 0.35; }
+    var themed = THEMES.length > 0;
     if (SIDE_VIEW[id]) {
       ctx.save();
       ctx.rotate(angle);
-      if (Math.cos(angle) < 0) ctx.scale(1, -1);
+      var flip = Math.cos(angle) < 0;
+      if (flip) ctx.scale(1, -1);
       SIDE_VIEW[id](ctx, r, t, c.color);
+      if (themed) decorate(ctx, id, r, angle, t, opts, 'side', lx, ly, flip);
       ctx.restore();
     } else if (id === 'yengec') {
-      ctx.save(); ctx.rotate(angle); drawCrab(ctx, r, t, c.color); ctx.restore();
+      ctx.save(); ctx.rotate(angle); drawCrab(ctx, r, t, c.color);
+      if (themed) decorate(ctx, id, r, angle, t, opts, 'top', lx, ly, false);
+      ctx.restore();
     } else if (id === 'denizanasi') {
       drawJelly(ctx, r, t, lx, ly, c.color);
+      if (themed) decorate(ctx, id, r, angle, t, opts, 'front', lx, ly, false);
     } else {
       drawOctopus(ctx, r, t, lx, ly, c.color);
+      if (themed) decorate(ctx, 'ahtapot', r, angle, t, opts, 'front', lx, ly, false);
     }
     if (opts.flash > 0) {
       ctx.globalAlpha *= clamp(opts.flash, 0, 1) * 0.55;
