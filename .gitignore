@@ -1,2 +1,8 @@
 .DS_Store
 Thumbs.db
+
+# Gizli anahtarlar asla repoya girmesin
+*token*.txt
+*Token*.txt
+*.secret
+.env
