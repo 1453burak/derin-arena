@@ -128,6 +128,9 @@ oyun/
 ├── js/main.js          Koordinatör: arayüz, motor ve ağı birbirine bağlar (tek/çok oyunculu maç başlatma/bitirme,
 │                       host'ta snapshot yayını, istemcide snapshot uygulama, lobiye dönüş, ayrılma/kopma,
 │                       olayları HUD'a aktarma, ESC ile duraklatma, menü arkasındaki demo maç)
+├── js/analytics-config.js İstatistik ayarları (Supabase adresi + herkese açık anahtar, canlı site adresi)
+├── js/analytics.js     Anonim istatistikler (SeaStats): ziyaret, oynama süresi ve maç sonuçlarını Supabase'e yazar
+├── supabase/schema.sql İstatistik veritabanı şeması ve erişim kuralları (Supabase SQL Editor'de çalıştırılır)
 ├── manifest.webmanifest Web uygulaması bildirimi (ana ekrana ekleme: tam ekran, yatay)
 ├── icon.svg            Uygulama / sekme simgesi
 ├── CONTRACT.md         Modüller arası sözleşme (API ve olay tanımları)
@@ -177,6 +180,37 @@ Adres çubuğuyla zorlanabilir:
 `<link rel="stylesheet" href="css/themes/newyear.css">` ve `<script src="js/themes/newyear.js"></script>`.
 Başka hiçbir dosyayı geri almak gerekmez; diğer özelliklerin hiçbiri bu temaya bağlı değildir. Tema dosyaları bir sonraki
 yılbaşı için saklanabilir ve diğer değişikliklerle birlikte geliştirilmeye devam edebilir.
+
+## İstatistikler
+
+Oyunun sahibi kimin ne kadar oynadığını görebilsin diye oyun **anonim** istatistikler toplar ve bunları
+ücretsiz bir [Supabase](https://supabase.com) veritabanına yazar. Ana menünün altında oyunculara kısa bir
+bilgilendirme metni gösterilir.
+
+**Ne kaydedilir?**
+- **Ziyaret:** tarayıcıda üretilen rastgele bir ziyaretçi kimliği (`localStorage` → `derinArena.vid`), takma ad
+  (çok oyunculuda yazılan ad; yoksa `Misafir-xxxx`), cihaz türü (telefon / tablet / bilgisayar), tarayıcı adı,
+  dil, oyun sürümü ve sayfada geçirilen süre (sayfa açıkken 30 saniyede bir güncellenir; sekme arka plandayken durur).
+- **Maç:** mod (tek oyunculu / çok oyunculu oda sahibi / katılımcı), karakter, takım, sonuç (galibiyet / yenilgi /
+  beraberlik / maçtan ayrıldı), öldürme, ölüm, inci, verilen hasar, takım skorları, maç süresi, odadaki insan
+  oyuncu sayısı ve başarı puanı. Menü arkasındaki demo maçlar ve yarıda bırakılan tek oyunculu maçlar kaydedilmez.
+- **Başarı puanı** = öldürme × 100 + inci × 50 + hasar ÷ 100 − ölüm × 25 + (galibiyet 300 / beraberlik 100), en az 0.
+- **IP adresi kaydedilmez**; çerez kullanılmaz. Saatler sunucu saatiyle yazılır.
+
+**Nerede çalışır?** Yalnızca **canlı sitede** (`js/analytics-config.js` → `liveSites`). Test sitesi, yerel kopya
+(`index.html`'e çift tıklama) ve diğer adresler hiçbir veri göndermez. Ayarlarda `url` boşsa toplama tamamen kapalıdır.
+Deneme için adres sonuna `?istatistik=test` eklenebilir (ayarlar doluysa her sitede gönderir ve gönderilenleri
+tarayıcı konsoluna yazar) — bu satırlar da veritabanına gider, denemeden sonra panelden silinebilir.
+
+**Kurulum (özet)**
+1. supabase.com'da ücretsiz bir proje aç.
+2. **SQL Editor**'de `supabase/schema.sql` dosyasının tamamını çalıştır (tablolar + erişim kuralları).
+3. **Authentication → Users**'da kendine bir yönetici kullanıcı oluştur ve dosyanın sonundaki `insert into public.admins …`
+   satırını kendi e-postanla çalıştır.
+4. **Project Settings → API**'den *Project URL* ve *anon / publishable* anahtarını `js/analytics-config.js` içine yaz
+   (`service_role` / `secret` anahtarını **asla** yazma). Bu anahtar herkese açık olacak şekilde tasarlanmıştır:
+   oyun sadece yeni satır ekleyebilir; okuma ve silme yalnızca yönetici girişiyle yapılabilir.
+5. Değişikliği canlıya al. Toplanan veriler yönetim panelinden (`admin.html`) görülür, filtrelenir ve silinir.
 
 ## Notlar
 

@@ -97,7 +97,14 @@
   }
 
   // ---------------- Maç yönetimi ----------------
+  // [İstatistik] SeaStats (js/analytics.js) isteğe bağlı; yoksa / kapalıysa hiçbir şey olmaz.
+  function stats(fn, arg) {
+    if (!window.SeaStats || typeof window.SeaStats[fn] !== 'function') return;
+    try { window.SeaStats[fn](arg); } catch (e) { /* istatistik hatası oyunu etkilemesin */ }
+  }
+
   function destroyGame() {
+    stats('matchCancel'); // [İstatistik] bitmeden kapanan maç kaydedilmez (MP'de ayrılma exitRoom'da kaydedilir)
     matchToken++;
     if (mp.snapTimer) { clearInterval(mp.snapTimer); mp.snapTimer = null; }
     if (mp.endTimer) { clearTimeout(mp.endTimer); mp.endTimer = null; }
@@ -122,6 +129,7 @@
     clearRotate();
     UI.showScreen('game');
     game.start();
+    stats('matchStart', { mode: 'single', charId: charId, team: 'blue', humanPlayers: 1 }); // [İstatistik]
     checkOrientation();
   }
 
@@ -139,6 +147,12 @@
         clearRotate();
         audioCall('duckMusic', 1);
         UI.showGameOver(data);
+        // [İstatistik] maç sonucu (demo maçlar buraya hiç gelmez)
+        if (data) {
+          var st = data.stats || {};
+          stats('matchEnd', { result: data.result, kills: st.kills, deaths: st.deaths, pearls: st.pearlsCollected,
+            damage: st.damageDealt, blueScore: data.blueScore, redScore: data.redScore });
+        }
         // Çok oyunculu: host birkaç saniye sonra herkesi lobiye döndürür
         if (mp.mode === 'host' && !mp.endTimer) {
           mp.endTimer = setTimeout(function () {
@@ -311,6 +325,8 @@
   function exitRoom(errorText) {
     mp.connectToken++;
     mp.inRoom = false;
+    // [İstatistik] çok oyunculu maç sürerken ayrılma / bağlantı kopması
+    if (game && mp.mode && (state === 'game' || state === 'pause')) stats('matchEnd', { result: 'left' });
     if (NET) { try { NET.leave(); } catch (e) { /* yoksay */ } }
     destroyGame();
     clearRotate();
@@ -367,6 +383,11 @@
     audioCall('duckMusic', 1);
     UI.showScreen('game');
     game.start();
+    // [İstatistik]
+    var me = null;
+    for (var pi = 0; pi < info.players.length; pi++) if (String(info.players[pi].id) === String(info.localPlayerId)) me = info.players[pi];
+    stats('matchStart', { mode: isHost ? 'mp-host' : 'mp-client', charId: me ? me.charId : lastChar(),
+      team: me ? me.team : null, humanPlayers: info.players.length });
     if (isHost) {
       mp.snapTimer = setInterval(function () {
         if (!game || token !== matchToken) return;
@@ -435,9 +456,11 @@
     // Çok oyunculu
     onOnlineMenu: function () { state = 'online'; UI.showScreen('online'); },
     onCreateRoom: function (name) {
+      stats('setName', name); // [İstatistik]
       connectRoom(function () { return NET.createRoom({ name: name, charId: lastChar() }); });
     },
     onJoinRoom: function (code, name) {
+      stats('setName', name); // [İstatistik]
       connectRoom(function () { return NET.joinRoom(code, { name: name, charId: lastChar() }); });
     },
     onLobbyChange: function (change) { if (NET && mp.inRoom && change) NET.setLocal(change); },
@@ -492,5 +515,6 @@
     }
   } catch (e) { /* yoksay */ }
 
+  stats('start'); // [İstatistik] ziyaret kaydı + süre takibi (yalnızca canlı sitede etkin)
   startDemo();
 })();
