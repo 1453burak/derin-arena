@@ -1,0 +1,17 @@
+{
+  "name": "Derin Arena — İnci Avı",
+  "short_name": "Derin Arena",
+  "description": "Deniz canlılarıyla 3'e 3 sualtı arena nişancı oyunu.",
+  "lang": "tr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#021a33",
+  "theme_color": "#04264a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

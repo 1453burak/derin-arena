@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#04264a">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Derin Arena">
+  <meta name="application-name" content="Derin Arena">
+  <meta name="format-detection" content="telephone=no">
+  <title>Derin Arena — İnci Avı</title>
+  <meta name="claude:search" content="Derin Arena is an original underwater team arena shooter that runs in the browser. You pick a sea creature (octopus, shark, pufferfish, jellyfish, swordfish, crab or dolphin) and battle bots in 3v3 matches to collect pearls from a giant clam. It has a colorful cartoon ocean look, touch joysticks for phones and keyboard and mouse controls for desktop, in the same genre as mobile hero-brawler games.">
+  <link rel="icon" type="image/svg+xml" href="icon.svg">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Oyun dünyası (motor çizer) -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Menü/seçim arka planı: CSS ışık hüzmeleri + kabarcıklar -->
+  <div id="ocean-bg" class="ocean-bg" aria-hidden="true">
+    <div class="rays">
+      <span class="ray r1"></span><span class="ray r2"></span><span class="ray r3"></span>
+      <span class="ray r4"></span><span class="ray r5"></span>
+    </div>
+    <div id="bubbles" class="bubbles"></div>
+    <div class="seabed">
+      <span class="weed w1"></span><span class="weed w2"></span><span class="weed w3"></span>
+      <span class="weed w4"></span><span class="weed w5"></span><span class="weed w6"></span>
+      <span class="coral c1"></span><span class="coral c2"></span><span class="coral c3"></span>
+    </div>
+  </div>
+
+  <!-- Ses aç/kapat (menü, seçim ve oyun ekranında görünür; M tuşu) -->
+  <button id="btn-mute" class="btn btn-icon btn-blue mute-btn" type="button" aria-label="Sesi kapat" title="Ses (M)">&#128266;</button>
+
+  <!-- ============ ANA MENÜ ============ -->
+  <section id="screen-menu" class="screen" data-screen="menu">
+    <div class="menu-wrap">
+      <h1 id="logo" class="logo" aria-label="Derin Arena">
+        <span class="logo-line logo-top"></span>
+        <span class="logo-line logo-bottom"></span>
+      </h1>
+      <div class="logo-sub"><span class="pearl-icon"></span> İnci Avı <span class="pearl-icon"></span></div>
+      <div class="menu-actions">
+        <button id="btn-play" class="btn btn-big btn-yellow" type="button">Oyna</button>
+        <button id="btn-fullscreen" class="btn btn-blue fs-btn hidden" type="button" aria-label="Tam ekran"><span class="fs-ico" aria-hidden="true"></span><span class="fs-label">Tam Ekran</span></button>
+      </div>
+      <div class="controls-help panel">
+        <h3>Kontroller</h3>
+        <ul class="ctrl-desktop">
+          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> hareket</li>
+          <li><span class="ico-mouse"></span> fare ile nişan</li>
+          <li><span class="ico-mouse lmb"></span> sol tık saldırı</li>
+          <li><span class="ico-mouse rmb"></span> sağ tık / <kbd>Space</kbd> süper</li>
+          <li><kbd>ESC</kbd> duraklat</li>
+          <li><kbd>M</kbd> ses</li>
+        </ul>
+        <ul class="ctrl-touch">
+          <li>Ekranın solu: hareket</li>
+          <li>Ekranın sağı: nişan al, bırakınca ateş</li>
+          <li>Yıldız butonu: süper</li>
+          <li class="tip-rotate">Telefonu yan çevir</li>
+        </ul>
+        <p class="goal">10 inciyi topla ve 15 saniye elinde tut!</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ KARAKTER SEÇİMİ ============ -->
+  <section id="screen-select" class="screen" data-screen="select">
+    <div class="select-wrap">
+      <header class="select-header">
+        <button id="btn-back" class="btn btn-small btn-blue" type="button">&#8592; Geri</button>
+        <h2>Savaşçını Seç</h2>
+        <span class="spacer"></span>
+      </header>
+      <div class="select-body">
+        <div id="char-grid" class="char-grid"></div>
+        <aside id="char-detail" class="char-detail panel">
+          <div class="detail-scroll">
+          <div class="detail-head">
+            <canvas id="detail-portrait" width="120" height="120"></canvas>
+            <div class="detail-titles">
+              <div id="detail-name" class="detail-name">—</div>
+              <div class="detail-meta"><span id="detail-species"></span> · <span id="detail-role" class="role-tag"></span></div>
+            </div>
+          </div>
+          <p id="detail-desc" class="detail-desc"></p>
+          <div id="detail-stats" class="stats"></div>
+          <div class="ability">
+            <div class="ability-icon atk">&#10148;</div>
+            <div><div class="ability-label">Saldırı: <b id="detail-attack-name"></b></div>
+            <div id="detail-attack-desc" class="ability-desc"></div></div>
+          </div>
+          <div class="ability">
+            <div class="ability-icon sup">&#9733;</div>
+            <div><div class="ability-label">Süper: <b id="detail-super-name"></b></div>
+            <div id="detail-super-desc" class="ability-desc"></div></div>
+          </div>
+          </div>
+          <button id="btn-start" class="btn btn-big btn-yellow" type="button">Savaşa Başla</button>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ OYUN HUD ============ -->
+  <section id="screen-hud" class="screen hud" data-screen="game">
+    <div id="respawn-overlay" class="respawn-overlay hidden">
+      <div class="respawn-box">Yeniden doğuluyor: <b id="respawn-num">3</b></div>
+    </div>
+    <button id="btn-pause" class="btn btn-icon btn-blue hud-btn" type="button" aria-label="Duraklat"><span class="pause-bars"></span></button>
+
+    <div id="scoreboard" class="scoreboard">
+      <div class="score-team blue"><span class="pearl-icon"></span><span id="score-blue">0</span></div>
+      <div id="timer" class="timer">2:30</div>
+      <div class="score-team red"><span id="score-red">0</span><span class="pearl-icon"></span></div>
+    </div>
+    <div id="countdown-banner" class="countdown-banner hidden"></div>
+
+    <div id="killfeed" class="killfeed"></div>
+
+    <div id="super-toast" class="super-toast hidden">Süper hazır!</div>
+
+    <div class="hud-bottom-left">
+      <div class="my-pearls"><span class="pearl-icon"></span> <span id="my-pearls">0</span></div>
+      <div class="hp-bar"><div id="hp-fill" class="hp-fill"></div><span id="hp-text" class="hp-text">0</span></div>
+      <div id="ammo-bar" class="ammo-bar">
+        <div class="ammo-seg"><i></i></div><div class="ammo-seg"><i></i></div><div class="ammo-seg"><i></i></div>
+      </div>
+    </div>
+
+    <div class="hud-bottom-right">
+      <div id="super-meter" class="super-meter">
+        <svg viewBox="0 0 100 100" class="super-ring">
+          <circle class="ring-bg" cx="50" cy="50" r="42"></circle>
+          <circle id="super-ring-fg" class="ring-fg" cx="50" cy="50" r="42"></circle>
+        </svg>
+        <span class="super-star">&#9733;</span>
+      </div>
+    </div>
+
+    <!-- Dokunmatik kontroller -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="joy-move" class="joystick joy-left"><div class="joy-knob"></div></div>
+      <div id="joy-aim" class="joystick joy-right"><div class="joy-knob"></div></div>
+      <button id="btn-super-touch" class="super-touch" type="button" aria-label="Süper">&#9733;</button>
+    </div>
+  </section>
+
+  <!-- ============ TELEFON DİKEY: YAN ÇEVİR UYARISI (yalnızca oyunda) ============ -->
+  <div id="rotate-overlay" class="rotate-overlay" role="dialog" aria-modal="true" aria-labelledby="rotate-title">
+    <div class="rotate-box">
+      <div class="rotate-phone" aria-hidden="true"><span class="rp-screen"></span><span class="rp-btn"></span></div>
+      <div id="rotate-title" class="rotate-title">Telefonu yan çevir</div>
+      <p class="rotate-text">Derin Arena yatay ekranda çok daha rahat oynanır. Oyun bekliyor.</p>
+      <button id="btn-rotate-skip" class="btn btn-small btn-blue" type="button">Dikey devam et</button>
+    </div>
+  </div>
+
+  <!-- ============ DURAKLAT ============ -->
+  <section id="screen-pause" class="screen overlay-dim" data-screen="pause">
+    <div class="panel modal">
+      <h2>Duraklatıldı</h2>
+      <button id="btn-resume" class="btn btn-big btn-yellow" type="button">Devam Et</button>
+      <button id="btn-pause-menu" class="btn btn-big btn-blue" type="button">Ana Menü</button>
+    </div>
+  </section>
+
+  <!-- ============ OYUN SONU ============ -->
+  <section id="screen-gameover" class="screen overlay-dim" data-screen="gameover">
+    <div class="panel modal gameover-panel">
+      <div id="go-title" class="go-title">ZAFER!</div>
+      <div class="go-score">
+        <span class="score-team blue"><span class="pearl-icon"></span><span id="go-blue">0</span></span>
+        <span class="go-dash">–</span>
+        <span class="score-team red"><span id="go-red">0</span><span class="pearl-icon"></span></span>
+      </div>
+      <div class="go-stats">
+        <div class="go-stat"><b id="go-kills">0</b><span>Leş</span></div>
+        <div class="go-stat"><b id="go-deaths">0</b><span>Ölüm</span></div>
+        <div class="go-stat"><b id="go-pearls">0</b><span>Toplanan İnci</span></div>
+        <div class="go-stat"><b id="go-damage">0</b><span>Verilen Hasar</span></div>
+      </div>
+      <div class="go-buttons">
+        <button id="btn-restart" class="btn btn-big btn-yellow" type="button">Tekrar Oyna</button>
+        <button id="btn-go-menu" class="btn btn-big btn-blue" type="button">Ana Menü</button>
+      </div>
+    </div>
+  </section>
+
+  <script src="js/characters.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
