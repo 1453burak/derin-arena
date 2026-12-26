@@ -502,7 +502,7 @@
       };
     }
     // Gizli hile çarpanları (SeaCheats): {hp, dmg, sup, spd}; 1 = yok. Sınırlar sabit, botlara asla uygulanmaz.
-    var BOOST_MAX = { hp: 2, dmg: 1.5, sup: 2, spd: 1.1 };
+    var BOOST_MAX = { hp: 5, dmg: 3, sup: 2, spd: 1.1 };
     function cleanBoost(b) {
       var o = { hp: 1, dmg: 1, sup: 1, spd: 1 };
       if (!b || typeof b !== 'object') return o;

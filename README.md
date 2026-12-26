@@ -281,7 +281,7 @@ Oyunun sahibi, istediği oyunculara **gizli kodlar** verebilir. Kod, o oyuncunun
 - **Nasıl girilir?** Ana menüde **DERİN ARENA logosuna 3 saniye içinde 5 kez** dokun / tıkla → "Gizli Kod" kutusu açılır.
   Kodu yaz (büyük/küçük harf, tire veya boşluk fark etmez) → **Uygula**. Kutuda açık hileler listelenir;
   **Hileleri Kapat** hepsini kapatır. Kodlar o tarayıcıda hatırlanır (`localStorage` → `derinArena.boost`).
-- **Etkiler:** can, verilen hasar, süper dolum hızı ve hareket hızı çarpanları (en fazla can ×2, hasar ×1,5,
+- **Etkiler:** can, verilen hasar, süper dolum hızı ve hareket hızı çarpanları (en fazla can ×5, hasar ×3,
   süper ×2, hız ×1,1). Birden fazla kod açıksa her özellik için en yüksek değer geçerlidir (çarpılmaz).
 - **Her yerde çalışır:** tek oyunculuda ve çok oyunculuda. Diğer oyunculara hiçbir uyarı gösterilmez; lobide de
   görünmez. Hileyi açan kişinin can barında yalnızca küçük bir ⚡ işareti olur. Botlar hiç güçlenmez.

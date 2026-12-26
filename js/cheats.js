@@ -11,12 +11,12 @@
   'use strict';
 
   var STORE_KEY = 'derinArena.boost';
-  var LIMITS = { hp: 2, dmg: 1.5, sup: 2, spd: 1.1 };
+  var LIMITS = { hp: 5, dmg: 3, sup: 2, spd: 1.1 };
   // SHA-256(normalleştirilmiş kod) → etkiler
   var CODES = {
     '36232daec55dbf983d35aa36f90c7d5e9e15b4dfb2b76b6ede51005594e76486': { hp: 1.75 },
     '53be08c8ab5d8e7570db0dc1a354536505992f4869b152cc6106553dd2b239bc': { dmg: 1.5 },
-    '2d7ea143b4d0131625533113c5a22d77d93531dda459f3e4320691051639cb05': { hp: 2, dmg: 1.5, sup: 2, spd: 1.1 }
+    '2d7ea143b4d0131625533113c5a22d77d93531dda459f3e4320691051639cb05': { hp: 5, dmg: 3, sup: 2, spd: 1.1 }
   };
   var LABELS = { hp: 'Can', dmg: 'Hasar', sup: 'Süper dolumu', spd: 'Hız' };
   var ORDER = ['hp', 'dmg', 'sup', 'spd'];

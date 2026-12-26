@@ -263,7 +263,7 @@ SeaEngine.hasThemes()   // bool
 
 Oyunun sahibinin bazı oyunculara verdiği gizli kodlar. Kodlar depoda yalnızca SHA-256 özeti olarak durur.
 ```js
-SeaCheats.getBoost()   // { hp, dmg, sup, spd } — 1 = yok; sınırlar hp ≤ 2, dmg ≤ 1.5, sup ≤ 2, spd ≤ 1.1
+SeaCheats.getBoost()   // { hp, dmg, sup, spd } — 1 = yok; sınırlar hp ≤ 5, dmg ≤ 3, sup ≤ 2, spd ≤ 1.1
 SeaCheats.isActive(); SeaCheats.clear(); SeaCheats.apply(code) -> Promise<{ok, boost}>; SeaCheats.onChange(fn)
 ```
 - Motor: `createGame({ playerBoost })` (single: yerel oyuncu; client: yalnızca kendi hareket tahmini) ve host'ta

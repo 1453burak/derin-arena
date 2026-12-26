@@ -119,7 +119,7 @@
     return s || 'Oyuncu';
   }
   // Gizli hile çarpanları (js/cheats.js): sayı değilse 1, sınırlara kırpılır. Lobi görüntüsünde/başkalarına ASLA gönderilmez.
-  var BOOST_MAX = { hp: 2, dmg: 1.5, sup: 2, spd: 1.1 };
+  var BOOST_MAX = { hp: 5, dmg: 3, sup: 2, spd: 1.1 };
   function sanitizeBoost(b) {
     var o = { hp: 1, dmg: 1, sup: 1, spd: 1 };
     if (!isObj(b)) return o;
