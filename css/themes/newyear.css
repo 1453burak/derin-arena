@@ -1,0 +1,90 @@
+/* Derin Arena - Yılbaşı teması (menü / lobi süsleri).
+   Tüm kurallar body.theme-newyear altında: tema aktif değilse (js/themes/newyear.js sınıfı eklemezse) bu dosya etkisizdir. */
+
+/* --- Kar taneleri: okyanus arka planının üstünde, ekranların ALTINDA (okunurluğu bozmaz) --- */
+body.theme-newyear .ocean-bg::after {
+  content: '';
+  position: absolute;
+  left: -40px; right: -40px;
+  top: -600px; bottom: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 20px 30px, rgba(255, 255, 255, 0.9) 0 2.6px, transparent 3.4px),
+    radial-gradient(circle at 140px 110px, rgba(255, 255, 255, 0.75) 0 2px, transparent 2.8px),
+    radial-gradient(circle at 80px 190px, rgba(255, 255, 255, 0.6) 0 1.6px, transparent 2.3px),
+    radial-gradient(circle at 230px 60px, rgba(255, 255, 255, 0.85) 0 3px, transparent 3.8px),
+    radial-gradient(circle at 60px 250px, rgba(255, 255, 255, 0.55) 0 1.4px, transparent 2px);
+  background-size: 200px 200px, 200px 200px, 300px 300px, 300px 300px, 150px 300px;
+  animation: ny-snow 26s linear infinite;
+  will-change: transform;
+}
+@keyframes ny-snow {
+  0% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(20px, 300px, 0); }
+  100% { transform: translate3d(0, 600px, 0); }
+}
+
+/* --- Logo: "Mutlu Yıllar!" kurdelesi + ilk harfte Noel Baba şapkası --- */
+body.theme-newyear .logo { position: relative; }
+body.theme-newyear .logo::after {
+  content: 'Mutlu Yıllar!';
+  position: absolute;
+  right: -0.2em;
+  top: -1.05em;
+  font-size: clamp(13px, 2.1vw, 21px);
+  font-family: var(--font-heavy);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  color: #fff;
+  padding: 0.35em 0.9em;
+  background: linear-gradient(180deg, #ef3b4f, #c41a30);
+  border: 3px solid var(--outline);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 var(--outline), inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  text-shadow: 0 2px 0 var(--outline);
+  transform: rotate(9deg);
+  pointer-events: none;
+}
+body.theme-newyear .logo-top .ch:first-child { position: relative; }
+body.theme-newyear .logo-top .ch:first-child::before {
+  content: '';
+  position: absolute;
+  left: -0.12em;
+  top: -0.42em;
+  width: 0.78em;
+  height: 0.62em;
+  pointer-events: none;
+  transform: rotate(-16deg);
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 80'%3E%3Cpath d='M14 62 C16 20 46 4 84 22 C70 26 66 40 80 62 Z' fill='%23d8263a' stroke='%23153049' stroke-width='5' stroke-linejoin='round'/%3E%3Crect x='6' y='56' width='82' height='18' rx='9' fill='%23fbfcff' stroke='%23153049' stroke-width='5'/%3E%3Ccircle cx='86' cy='22' r='10' fill='%23fbfcff' stroke='%23153049' stroke-width='5'/%3E%3C/svg%3E");
+}
+
+/* --- Büyük butonlarda kar örtüsü --- */
+body.theme-newyear .btn-big::after {
+  content: '';
+  position: absolute;
+  left: 10px; right: 10px;
+  top: -9px;
+  height: 14px;
+  pointer-events: none;
+  background: repeat-x left top / 40px 14px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 14'%3E%3Cpath d='M0 6 Q5 0 10 5 Q15 1 20 5 Q26 0 30 5 Q35 1 40 6 L40 9 Q36 14 32 9 Q28 13 24 9 Q19 14 14 9 Q9 13 5 9 Q2 12 0 9 Z' fill='%23ffffff'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 1px 0 rgba(21, 48, 73, 0.55));
+}
+
+/* --- Seçim / lobi başlıklarına küçük kar tanesi (dar ekranlarda başlık satır atlamasın diye sadece genişte) --- */
+@media (min-width: 700px) {
+  body.theme-newyear .select-header h2::before,
+  body.theme-newyear .select-header h2::after {
+    content: '\2744';
+    display: inline-block;
+    margin: 0 0.35em;
+    font-size: 0.8em;
+    color: #e9f8ff;
+    text-shadow: 0 0 6px rgba(180, 230, 255, 0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.theme-newyear .ocean-bg::after { animation: none; }
+}

@@ -123,6 +123,8 @@ oyun/
 │                       hazır → geri sayım → maç başlatma, girdi ve anlık görüntü (snapshot) iletimi, ping
 ├── js/ui.js            Arayüz (SeaUI): ekran geçişleri, karakter seçimi, çok oyunculu ekranı ve lobi, HUD,
 │                       öldürme akışı, oyun sonu ekranı, bildirimler ve dokunmatik joystick'ler
+├── js/themes/newyear.js Yılbaşı teması (kozmetik; tarih aralığında otomatik açılır, bkz. "Temalar")
+├── css/themes/newyear.css Yılbaşı temasının menü süsleri (sadece body.theme-newyear altında)
 ├── js/main.js          Koordinatör: arayüz, motor ve ağı birbirine bağlar (tek/çok oyunculu maç başlatma/bitirme,
 │                       host'ta snapshot yayını, istemcide snapshot uygulama, lobiye dönüş, ayrılma/kopma,
 │                       olayları HUD'a aktarma, ESC ile duraklatma, menü arkasındaki demo maç)
@@ -145,6 +147,36 @@ Modüller birbirine yalnızca global nesneler üzerinden bağlıdır: `window.Se
 - Tarayıcı kuralı gereği ses ilk tıklama / tuşa basışta açılır.
 - Sağ üstteki (oyunda sol üstte, duraklat butonunun yanında) 🔊 butonu veya **`M`** tuşu ile ses
   açılıp kapatılır; tercih tarayıcıda hatırlanır.
+
+## Temalar / Yılbaşı teması
+
+Oyunda yalnızca **görünümü** değiştiren temalar olabilir. Temalar oynanışı, dengeyi, çarpışmaları ya da çok
+oyunculu ağ protokolünü **hiç etkilemez**; her oyuncunun tarayıcısı temayı kendisi seçer (bir oyuncuda tema açık,
+diğerinde kapalı olsa da aynı maçta sorunsuz oynanır). Motor ve arayüz yalnızca genel "tema kancaları" sunar
+(`CONTRACT.md` → *Tema kancaları*); temaya özgü kodun tamamı ayrı dosyalardadır.
+
+**Yılbaşı teması** (`js/themes/newyear.js` + `css/themes/newyear.css`):
+- Karakterlere süsler: Mürekkep'e Noel Baba şapkası ve kollarına sarılı yanıp sönen ışıklar, Dişli'ye yan yatık şapka
+  ve kırmızı-beyaz atkı, Diken'e yılbaşı süs topu kapağı + yıldız ve karlı diken uçları, Işıltı'ya dokunaçlarında renkli
+  ışık dizisi + yıldız, Mızrak'a baston şekeri çizgili kılıç + küçük şapka, Kıskaç'a ren geyiği boynuzları + kırmızı
+  burun, Sonar'a şapka ve ponponlu atkı. Süsler maçta da seçim/lobi portrelerinde de görünür.
+- Arenada: mercan duvarlarında ışık girlandları ve süs topları, dev istiridyede kurdele ve fiyonk, iki takımın
+  doğma bölgesinin yanında süslü yılbaşı ağaçları (sadece süs, çarpışması yok) ve hafif yağan deniz karı
+  (düşük kalitede azalır, "animasyonları azalt" açıksa kapanır).
+- Menüde: okyanus arka planında kar taneleri, logonun üstünde "Mutlu Yıllar!" kurdelesi ve şapka, büyük butonlarda kar örtüsü.
+
+**Ne zaman açık?** Her yıl **15 Aralık – 6 Ocak** arasında (cihazın yerel tarihi, iki gün dahil) otomatik açılır.
+Adres çubuğuyla zorlanabilir:
+- `index.html?tema=yilbasi` → tarih ne olursa olsun açık
+- `index.html?tema=kapali` → tarih ne olursa olsun kapalı
+
+**Tarihleri değiştirmek:** `js/themes/newyear.js` dosyasının başındaki `SEASON` sabitini düzenleyin
+(`{ start: { ay: 12, gun: 15 }, end: { ay: 1, gun: 6 } }`).
+
+**Erken kapatmak / tamamen kaldırmak:** ya `SEASON` tarihlerini değiştirin ya da `index.html`'deki iki satırı silin:
+`<link rel="stylesheet" href="css/themes/newyear.css">` ve `<script src="js/themes/newyear.js"></script>`.
+Başka hiçbir dosyayı geri almak gerekmez; diğer özelliklerin hiçbiri bu temaya bağlı değildir. Tema dosyaları bir sonraki
+yılbaşı için saklanabilir ve diğer değişikliklerle birlikte geliştirilmeye devam edebilir.
 
 ## Notlar
 
