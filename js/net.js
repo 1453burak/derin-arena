@@ -25,7 +25,7 @@
     // Kendi TURN sunucunuzu buraya ekleyin.
   ];
   var PEER_PREFIX = 'derinarena-v1-';
-  var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  var CODE_ALPHABET = '0123456789'; // oda kodu sadece rakamlardan oluşur
   var CODE_LEN = 6;
   var PROTOCOL_VERSION = 1;
   var MAX_PLAYERS = 6;
@@ -500,7 +500,7 @@
     return new Promise(function (resolve, reject) {
       if (!isAvailable()) { reject(mkErr('network', ERR_MSG.unavailable)); return; }
       var c = normalizeCode(code);
-      if (c.length !== CODE_LEN) { reject(mkErr('not-found', 'Geçersiz oda kodu (6 karakter olmalı).')); return; }
+      if (c.length !== CODE_LEN) { reject(mkErr('not-found', 'Geçersiz oda kodu (6 haneli sayı olmalı).')); return; }
       if (S.role) leave();
       S.role = 'client';
       S.code = c;

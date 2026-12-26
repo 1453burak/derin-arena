@@ -56,7 +56,7 @@ Tek oyunculuda pencereden çıkınca veya sekme değiştirince oyun otomatik dur
 Arkadaşlarınla internet üzerinden aynı maçta oynayabilirsin (bilgisayar ve telefon karışık olabilir).
 
 1. Ana menüde **Çok Oyunculu**'ya bas ve bir takma ad yaz (en fazla 12 karakter; tarayıcıda hatırlanır).
-2. **Oda kurmak için:** **Oda Kur**'a bas. Lobinin üstünde 6 karakterlik bir **oda kodu** (ör. `K7XM2P`) çıkar;
+2. **Oda kurmak için:** **Oda Kur**'a bas. Lobinin üstünde 6 haneli, sadece rakamlardan oluşan bir **oda kodu** (ör. `482915`) çıkar;
    **Kopyala** ile kopyalayıp arkadaşlarına gönder.
 3. **Odaya katılmak için:** kodu **Kod ile Katıl** kutusuna yaz ve **Katıl**'a bas. Kod yanlışsa
    "Oda bulunamadı" uyarısı çıkar.
@@ -119,7 +119,7 @@ oyun/
 ├── js/engine.js        Oyun motoru (SeaEngine.createGame): harita, fizik, çarpışma, mermiler, yetenekler,
 │                       bot yapay zekâsı, inci kuralları, kamera, klavye/fare girdisi ve dünya çizimi
 ├── js/audio.js         Ses (SeaAudio): Web Audio API ile sentezlenen tüm efektler ve sualtı ambiyans müziği
-├── js/net.js           Ağ (SeaNet): PeerJS/WebRTC ile oda kurma/katılma (6 karakterlik kod), lobi durumu,
+├── js/net.js           Ağ (SeaNet): PeerJS/WebRTC ile oda kurma/katılma (6 haneli sayısal kod), lobi durumu,
 │                       hazır → geri sayım → maç başlatma, girdi ve anlık görüntü (snapshot) iletimi, ping
 ├── js/ui.js            Arayüz (SeaUI): ekran geçişleri, karakter seçimi, çok oyunculu ekranı ve lobi, HUD,
 │                       öldürme akışı, oyun sonu ekranı, bildirimler ve dokunmatik joystick'ler

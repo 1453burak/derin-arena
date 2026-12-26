@@ -862,7 +862,7 @@
 
   // ---------------- Çok oyunculu: oda kur / katıl ----------------
   var NAME_KEY = 'derinArena.name';
-  var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  var CODE_ALPHABET = '0123456789'; // oda kodu sadece rakamlardan oluşur
   var CODE_LEN = 6;
   var onlineBusy = false;
 
@@ -958,7 +958,7 @@
     var code = cleanCode(ci ? ci.value : '');
     if (ci) ci.value = code;
     if (code.length !== CODE_LEN) {
-      showOnlineStatus('Oda kodu 6 karakter olmalı', true);
+      showOnlineStatus('Oda kodu 6 haneli bir sayı olmalı', true);
       if (ci) { try { ci.focus(); } catch (e) { /* yoksay */ } }
       return;
     }

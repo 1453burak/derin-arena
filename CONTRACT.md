@@ -117,7 +117,7 @@ UI ve motoru bağlar: onPlay → createGame; onEvent → SeaUI.updateHud / addKi
   (index.html'de, characters.js'den ÖNCE; yüklenemezse tek oyunculu mod yine çalışmalı).
 - **Host-otoriter**: odayı kuran oyuncu (host) simülasyonu çalıştırır. İstemciler sadece girdi gönderir,
   host ~20 Hz anlık görüntü (snapshot) yayınlar, istemci motoru bunu çizer (interpolasyonla).
-- Oda kodu: 6 karakter, alfabe `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. PeerJS peer id = `derinarena-v1-` + KOD.
+- Oda kodu: 6 haneli, sadece rakam (`0-9`). PeerJS peer id = `derinarena-v1-` + KOD.
 - Maks 6 insan oyuncu; 3v3 boş slotları botlar doldurur. Min 2 insan oyuncu ile başlar.
 - Lobide herkes takım (mavi/kırmızı, takım başı maks 3) ve karakter seçer, "Hazır" der.
   **Tüm oyuncular hazır olunca** (ve ≥2 oyuncu) host 3 sn geri sayım başlatır, sonra maç başlar.
@@ -201,7 +201,7 @@ SeaNet.endMatch()                           // host: maç bitti → herkes lobiy
 ## Arayüz eklemeleri (SeaUI)
 - Menüde: "Tek Oyuncu" ve "Çok Oyunculu" butonları.
 - Çok oyunculu ekranı (`'online'`): takma ad girişi (localStorage `derinArena.name`), "Oda Kur" butonu,
-  "Kod ile Katıl" (6 haneli kod girişi, büyük harf, otomatik formatla) ve durum/hata mesajları. PeerJS yoksa bilgilendirme.
+  "Kod ile Katıl" (6 haneli sayısal kod girişi, rakam dışı karakterler atılır) ve durum/hata mesajları. PeerJS yoksa bilgilendirme.
 - Lobi ekranı (`'lobby'`): büyük oda kodu + "Kopyala" butonu (navigator.clipboard, tıklamada), "Bu kodu arkadaşlarınla paylaş",
   mavi ve kırmızı takım sütunları (oyuncu adı, karakter portresi, hazır ✓, host ★, ping), boş slotlar "Bot",
   takım değiştir butonu, karakter seçici (mevcut kart ızgarasını yeniden kullan veya kompakt sürüm), büyük "Hazır" / "Hazır Değil" butonu,
