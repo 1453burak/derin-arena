@@ -7,8 +7,8 @@
  * url boşsa istatistik toplama tamamen kapalıdır.
  */
 window.DERIN_ANALYTICS = {
-  url: '',
-  anonKey: '',
+  url: 'https://prexebcrmbduuynxjode.supabase.co',
+  anonKey: 'sb_publishable_fxT5_QGkBVZqy4j-Vg6lXw_90DHCvHY',
   // Sadece bu adreslerde veri toplanır (canlı site). Test sitesi ve yerel kopya veri göndermez.
   liveSites: [{ host: '1453burak.github.io', path: '/derin-arena/' }],
   appVersion: '1.0'
