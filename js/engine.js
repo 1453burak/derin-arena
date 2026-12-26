@@ -697,6 +697,7 @@
         killerName: src ? labelName(src) : 'Okyanus', killerTeam: src ? src.team : null,
         victimName: labelName(t), victimTeam: t.team
       });
+      botChatOnKill(t, src);
     }
     function respawn(u) {
       var sp = spawnPoint(u.team, u.idx);
@@ -1419,6 +1420,7 @@
       var blue = teamScore('blue'), red = teamScore('red');
       match.blue = blue; match.red = red;
       var sc = { blue: blue, red: red };
+      var prevCT = match.countdownTeam;
       if (match.countdownTeam) {
         var ct = match.countdownTeam, ot = ct === 'blue' ? 'red' : 'blue';
         if (sc[ct] < WIN_PEARLS) { match.countdownTeam = null; match.countdown = null; }
@@ -1428,6 +1430,7 @@
         else if (red >= WIN_PEARLS && red > blue) { match.countdownTeam = 'red'; match.countdown = COUNTDOWN_TIME; }
       }
       if (!match.countdownTeam) match.tickS = null;
+      if (match.countdownTeam && match.countdownTeam !== prevCT) botChatOnCountdown(match.countdownTeam);
       if (match.countdownTeam) {
         match.countdown = Math.max(0, match.countdown - dt);
         var tickS = Math.ceil(match.countdown);
@@ -1447,6 +1450,7 @@
       match.blue = teamScore('blue'); match.red = teamScore('red');
       emitHud();
       var result = !winner ? 'draw' : winner === player.team ? 'win' : 'lose';
+      botChatOnEnd(winner);
       sfx(result);
       emit('gameOver', {
         result: result,
@@ -1483,6 +1487,7 @@
 
     function update(dt) {
       time += dt;
+      if (botChatQ.length) updateBotChat();
       if (match.over) { updateFx(dt); return; }
       updatePlayer();
       var i, u;
@@ -1528,8 +1533,157 @@
       });
     }
 
+    // ================= hızlı mesajlar (konuşma balonları) =================
+    // Metin tablosu js/quickchat.js'te (window.SeaChat); motor yalnızca sayısal id taşır.
+    var chatBubbles = [];              // [{u, text, emoji, born (ms), dur (ms)}] — birim başına en fazla 1
+    var CHAT_DUR = 3000, CHAT_POP = 150, CHAT_FADE = 500, chatClock = 0; // chatClock: çizim karelerinden biriken ms
+    var botChatQ = [], botChatNext = 6;  // bot tepkileri (yalnızca single/host); botChatNext: sim zamanı
+    function chatMsg(id) {
+      var C = window.SeaChat;
+      return C && typeof C.get === 'function' ? C.get(id) : null;
+    }
+    function findChatUnit(who) {
+      if (who == null || who === 'local') return player && !player.placeholder ? player : null;
+      var i;
+      if (typeof who === 'number') { for (i = 0; i < units.length; i++) if (units[i].id === who) return units[i]; return null; }
+      var s = String(who);
+      for (i = 0; i < units.length; i++) if (units[i].pid != null && units[i].pid === s) return units[i];
+      return null;
+    }
+    function addChatBubble(u, m) {
+      for (var i = chatBubbles.length - 1; i >= 0; i--) if (chatBubbles[i].u === u) chatBubbles.splice(i, 1);
+      chatBubbles.push({ u: u, text: m.text, emoji: !!m.emoji, born: chatClock, dur: CHAT_DUR, w: 0 });
+      if (chatBubbles.length > 12) chatBubbles.shift();
+    }
+    // Genel API: oyuncunun/birimin üstünde balon göster. who: playerId (string), birim id (number) veya 'local'.
+    // Görünürlük (takım mesajı) kontrolünü çağıran yapar (ağda host süzer). Kayıt satırını da çağıran yazar.
+    function showChat(who, msgId) {
+      if (destroyed || options.demo) return false;
+      var m = chatMsg(msgId), u = findChatUnit(who);
+      if (!m || !u) return false;
+      addChatBubble(u, m);
+      if (!IS_CLIENT && !u.bot) maybeBotReply(u, msgId);
+      return true;
+    }
+    // Bot konuşması (single/host): yerelde göster (takım kuralına göre), host ise istemcilere fx ile ilet.
+    function botSay(u, msgId) {
+      var m = chatMsg(msgId);
+      if (!m || !u || !u.bot || options.demo) return;
+      rec({ k: 'c', u: u.id, m: msgId });
+      if (m.team && player && u.team !== player.team) return;
+      addChatBubble(u, m);
+      emit('chat', { name: labelName(u), team: u.team, msgId: msgId, bot: true });
+    }
+    function queueBotChat(u, msgId, delay, force) {
+      if (!u || !u.bot || options.demo || !window.SeaChat) return false;
+      if (!force && time < botChatNext) return false;
+      for (var i = 0; i < botChatQ.length; i++) if (botChatQ[i].u === u) return false;
+      if (!force) botChatNext = time + rand(7, 12);
+      botChatQ.push({ u: u, m: msgId, at: time + delay });
+      return true;
+    }
+    function updateBotChat() {
+      for (var i = botChatQ.length - 1; i >= 0; i--) {
+        var q = botChatQ[i];
+        if (time < q.at) continue;
+        botChatQ.splice(i, 1);
+        if (units.indexOf(q.u) >= 0 && q.u.bot && (!q.u.dead || match.over)) botSay(q.u, q.m);
+      }
+    }
+    function randomBot(team, alive) {
+      var list = [];
+      for (var i = 0; i < units.length; i++) { var u = units[i]; if (u.bot && u.team === team && (!alive || !u.dead)) list.push(u); }
+      return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+    }
+    var CID = { COME: 0, ATTACK: 1, HELP: 4, DEFEND: 5, THANKS: 6, GG: 7, THUMBS: 10, LOL: 11, PARTY: 15 };
+    function maybeBotReply(u, msgId) {
+      if (options.demo || match.over) return;
+      // takım arkadaşı "Bana gel / Saldır / Yardım et / Savun" derse bir bot bazen 👍 ile yanıtlar
+      if ((msgId === CID.COME || msgId === CID.ATTACK || msgId === CID.HELP || msgId === CID.DEFEND) && Math.random() < 0.35) {
+        queueBotChat(randomBot(u.team, true), CID.THUMBS, rand(0.6, 1.3), true);
+      }
+    }
+    function botChatOnKill(t, src) {
+      if (!src || !src.bot || src === t || options.demo) return;
+      if (!(t.isPlayer || (t.pid && !t.bot))) return;
+      if (Math.random() < 0.12) queueBotChat(src, CID.LOL, rand(0.3, 0.8));
+    }
+    function botChatOnCountdown(team) {
+      if (options.demo) return;
+      var other = team === 'blue' ? 'red' : 'blue';
+      if (Math.random() < 0.5) queueBotChat(randomBot(team, true), CID.DEFEND, rand(0.4, 1.2));
+      else if (Math.random() < 0.6) queueBotChat(randomBot(other, true), CID.ATTACK, rand(0.4, 1.2));
+    }
+    function botChatOnEnd(winner) {
+      if (options.demo) return;
+      var bots = units.filter(function (u) { return u.bot; });
+      bots = shuffled(bots).slice(0, 3);
+      var n = 0;
+      for (var i = 0; i < bots.length && n < 2; i++) {
+        if (Math.random() > 0.45) continue;
+        var won = winner && bots[i].team === winner;
+        queueBotChat(bots[i], won && Math.random() < 0.4 ? CID.PARTY : CID.GG, rand(0.8, 2.8), true);
+        n++;
+      }
+    }
+    function drawChatBubbles(list) {
+      if (!chatBubbles.length) return;
+      var nowT = chatClock;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (var i = chatBubbles.length - 1; i >= 0; i--) {
+        var b = chatBubbles[i], age = nowT - b.born;
+        if (age >= b.dur || units.indexOf(b.u) < 0) { chatBubbles.splice(i, 1); continue; }
+        var u = b.u;
+        if (list.indexOf(u) < 0) continue; // görünmüyor (öldü / çalıda / ekran dışı)
+        var r = u.r * (isInflated(u) ? 1.6 : 1);
+        var sx = (u.x - cam.x) * zoom + cssW / 2, sy = (u.y - leapHeight(u) - cam.y) * zoom + cssH / 2;
+        var top = sy - r * zoom - 16;              // can barının merkezi (drawLabels ile aynı)
+        var bottom = top - (u.pearls > 0 ? 46 : 26); // isim (ve inci) etiketinin üstü
+        var font = b.emoji ? '26px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif' : 'bold 14px "Trebuchet MS", Arial, sans-serif';
+        ctx.font = font;
+        if (!b.w) b.w = ctx.measureText(b.text).width;
+        var bw = Math.max(b.emoji ? 40 : 44, b.w + (b.emoji ? 14 : 20)), bh = b.emoji ? 38 : 28, tail = 7;
+        var pop = clamp(age / CHAT_POP, 0, 1), sc = 0.6 + 0.4 * pop;
+        var alpha = clamp((b.dur - age) / CHAT_FADE, 0, 1) * (0.4 + 0.6 * pop);
+        // Normalde etiketin üstünde (kuyruk aşağı). Ekranın üst kenarına (skor tablosu bölgesi) taşacaksa
+        // birimin yanına alınır (kuyruk birime doğru, sola/sağa).
+        var x0, y0, by, cx, side = 0, rad = Math.min(12, bh / 2);
+        by = bottom - tail;
+        if (by - bh < 56) {
+          side = sx + 44 + bw <= cssW - 4 ? 1 : -1;
+          x0 = side > 0 ? sx + 44 : sx - 44 - bw;
+          y0 = clamp(top - 6 - bh / 2, 4, cssH - bh - 4); by = y0 + bh;
+        } else {
+          x0 = clamp(sx, bw / 2 + 4, cssW - bw / 2 - 4) - bw / 2; y0 = by - bh;
+        }
+        cx = x0 + bw / 2;
+        var ox = side > 0 ? x0 : side < 0 ? x0 + bw : cx, oy = side ? y0 + bh / 2 : by; // büyüme merkezi
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(ox, oy); ctx.scale(sc, sc); ctx.translate(-ox, -oy);
+        var tx = clamp(sx, x0 + rad + 4, x0 + bw - rad - 4), ty = y0 + bh / 2, x1 = x0 + bw;
+        ctx.beginPath();
+        ctx.moveTo(x0 + rad, y0);
+        ctx.lineTo(x1 - rad, y0); ctx.quadraticCurveTo(x1, y0, x1, y0 + rad);
+        if (side < 0) { ctx.lineTo(x1, ty - 6); ctx.lineTo(x1 + tail, ty); ctx.lineTo(x1, ty + 6); }
+        ctx.lineTo(x1, by - rad); ctx.quadraticCurveTo(x1, by, x1 - rad, by);
+        if (!side) { ctx.lineTo(tx + 6, by); ctx.lineTo(tx, by + tail); ctx.lineTo(tx - 6, by); }
+        ctx.lineTo(x0 + rad, by); ctx.quadraticCurveTo(x0, by, x0, by - rad);
+        if (side > 0) { ctx.lineTo(x0, ty + 6); ctx.lineTo(x0 - tail, ty); ctx.lineTo(x0, ty - 6); }
+        ctx.lineTo(x0, y0 + rad); ctx.quadraticCurveTo(x0, y0, x0 + rad, y0);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(0,15,30,0.35)';
+        ctx.save(); ctx.translate(0, 3); ctx.fill(); ctx.restore();
+        ctx.fillStyle = '#f6fcff'; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = u.isPlayer ? '#2fd27a' : TEAM_COLOR[u.team]; ctx.stroke();
+        ctx.fillStyle = '#082640';
+        ctx.fillText(b.text, cx, y0 + bh / 2 + 1);
+        ctx.restore();
+      }
+    }
+
     // ================= çok oyunculu: host snapshot =================
-    var STYLES = ['ink', 'tooth', 'spike', 'zap', 'needle', 'sonar'];
+    var STYLES =['ink', 'tooth', 'spike', 'zap', 'needle', 'sonar'];
     var STYLE_SPEED = { ink: ATK.ahtapot.speed, tooth: ATK.kopekbaligi.speed, spike: ATK.balon.speed, zap: ATK.denizanasi.speed, needle: ATK.kilic.speed, sonar: SONAR.speed };
     var snapSeq = 0, metaDirty = true;
     function unitFlags(u) {
@@ -1799,6 +1953,14 @@
           if (!vu) return;
           killFx(isFinite(x) ? x : vu.x, isFinite(y) ? y : vu.y, vu.ch.color);
           emit('kill', { killerName: ku ? labelName(ku) : 'Okyanus', killerTeam: ku ? ku.team : null, victimName: labelName(vu), victimTeam: vu.team });
+          break;
+        }
+        case 'c': { // bot hızlı mesajı (insan oyuncuların mesajları ayrı ağ mesajıyla gelir)
+          var cu = clientFxUnit(o.u), cm = chatMsg(o.m);
+          if (!cu || !cm || options.demo) return;
+          if (cm.team && cu.team !== localTeam) return; // rakip takımın taktik mesajı
+          addChatBubble(cu, cm);
+          emit('chat', { name: labelName(cu), team: cu.team, msgId: cm.id, bot: true });
           break;
         }
       }
@@ -2469,6 +2631,7 @@
       ctx.restore();
       if (themed) SE.callThemeHook('drawScreen', ctx, cssW, cssH, time, themeView);
       drawLabels(vis);
+      drawChatBubbles(vis);
       // hasar yazıları
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = 'bold 16px "Trebuchet MS", Arial, sans-serif';
@@ -2493,6 +2656,7 @@
       sfxCount = {};
       if (!(dt > 0)) dt = 0;
       if (dt > 0.25) dt = 0.25;
+      chatClock += dt * 1000;
       if (IS_CLIENT) {
         try { clientUpdate(dt); } catch (err) { if (window.console) console.error(err); }
       } else stepSim(dt, 8);
@@ -2663,6 +2827,8 @@
         mouse.active = false;
       },
       resize: resize,
+      // hızlı mesaj balonu (tüm modlar): who = playerId | birim id | 'local'
+      showChat: showChat,
       // hata ayıklama / test için (sözleşme dışı, isteğe bağlı)
       // çok oyunculu (host)
       setRemoteInput: setRemoteInput,
@@ -2671,7 +2837,7 @@
       // çok oyunculu (istemci)
       applySnapshot: applySnapshot,
       mode: MODE,
-      _debug: function () { return { time: time, units: units, pearls: pearls, match: match, stats: stats, mode: MODE, player: player, bullets: bullets, snaps: snaps.length, clockOff: clockOff, recv: pRecv, applied: pApplied, ownHud: ownHud }; }
+      _debug: function () { return { time: time, units: units, pearls: pearls, match: match, stats: stats, mode: MODE, player: player, bullets: bullets, snaps: snaps.length, clockOff: clockOff, recv: pRecv, applied: pApplied, ownHud: ownHud, chat: chatBubbles.map(function (b) { return { id: b.u.id, pid: b.u.pid || null, text: b.text }; }) }; }
     };
   };
 })();

@@ -127,6 +127,7 @@
     state = 'game';
     rotateSkipped = false;
     clearRotate();
+    if (CHAT) CHAT.clear();
     UI.showScreen('game');
     game.start();
     stats('matchStart', { mode: 'single', charId: charId, team: 'blue', humanPlayers: 1 }); // [İstatistik]
@@ -138,6 +139,7 @@
       case 'hud': UI.updateHud(data); break;
       case 'kill': UI.addKillFeed(data); break;
       case 'superReady': UI.showSuperReady(data); break;
+      case 'chat': chatLog(data); break; // bot hızlı mesajı (motor balonu kendisi çizer)
       // Ses olayları sadece gerçek maçtan çalınır (demo olayları onDemoEvent'te yok sayılır)
       case 'sfx':
         if (data && data.name) { audioCall('play', data.name, data); haptic(data); }
@@ -316,6 +318,7 @@
 
   function enterRoom() {
     mp.inRoom = true;
+    if (CHAT) CHAT.clear();
     UI.setMultiplayer(true);
     UI.showOnlineStatus('', false);
     showLobbyScreen();
@@ -446,6 +449,44 @@
     state = 'menu';
   });
 
+  // ---------------- Hızlı mesajlar (SeaChat isteğe bağlı) ----------------
+  var CHAT = window.SeaChat || null;
+  var lastChatSound = 0;
+  function chatLog(d) {
+    if (!CHAT || !d) return;
+    CHAT.log({ name: d.name, team: d.team, msgId: d.msgId, mine: !!d.mine });
+    var t = Date.now();
+    if (t - lastChatSound > 250) { lastChatSound = t; audioCall('play', 'uiSelect'); }
+  }
+  function localTeam() {
+    if (mp.inRoom && NET) {
+      var lob = NET.getLobby(), id = NET.myId();
+      if (lob && lob.players) for (var i = 0; i < lob.players.length; i++) if (lob.players[i].id === id) return lob.players[i].team;
+    }
+    return 'blue';
+  }
+  if (CHAT) {
+    CHAT.init({
+      // true: gönderildi (yerel bekleme süresi başlar)
+      onSend: function (msgId) {
+        if (mp.inRoom && NET) return NET.sendChat(msgId); // görüntü host onayıyla ('chat' olayı) gelir
+        if (!game || (state !== 'game' && state !== 'over' && state !== 'pause')) return false;
+        game.showChat('local', msgId);
+        chatLog({ name: 'Sen', team: localTeam(), msgId: msgId, mine: true });
+        return true;
+      },
+      onOpen: function () { audioCall('play', 'uiClick'); }
+    });
+    if (NET && typeof NET.on === 'function') {
+      NET.on('chat', function (d) {
+        if (!mp.inRoom || !d) return;
+        var mine = d.playerId === NET.myId();
+        if (game) { try { game.showChat(d.playerId, d.msgId); } catch (e) { /* yoksay */ } }
+        chatLog({ name: mine ? 'Sen' : d.name, team: d.team, msgId: d.msgId, mine: mine });
+      });
+    }
+  }
+
   // ---------------- Arayüz bağlantısı ----------------
   UI.init({
     onPlay: function (id) { startMatch(id); },
@@ -517,4 +558,9 @@
 
   stats('start'); // [İstatistik] ziyaret kaydı + süre takibi (yalnızca canlı sitede etkin)
   startDemo();
+
+  // [Davet linki] adres ?oda=123456 ile açıldıysa çok oyunculu ekranı kod dolu açılır
+  if (window.SeaInvite && typeof SeaInvite.boot === 'function') {
+    try { if (SeaInvite.boot()) state = 'online'; } catch (e) { /* yoksay */ }
+  }
 })();

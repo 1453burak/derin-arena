@@ -1,0 +1,243 @@
+/* ==========================================================
+   Derin Arena — Hızlı mesajlar (js/quickchat.js)
+   ========================================================== */
+
+/* ---------- HUD: sohbet butonu (sol üstte, ses butonunun yanında) ---------- */
+.qc-btn {
+  position: absolute;
+  top: calc(10px + var(--safe-t));
+  left: calc(126px + var(--safe-l));
+  width: 48px; height: 48px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #7fe0c8, #22b893 50%, #11806a);
+}
+.qc-btn.open { background: linear-gradient(180deg, #ffe46b, var(--yellow) 50%, var(--yellow-d)); }
+.qc-ico {
+  position: relative;
+  width: 24px; height: 18px;
+  margin-top: -3px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 0 var(--outline);
+}
+.qc-ico::after {
+  content: "";
+  position: absolute;
+  left: 4px; bottom: -6px;
+  border-left: 3px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 7px solid #fff;
+}
+.qc-ico::before {
+  content: "";
+  position: absolute;
+  left: 5px; top: 7px;
+  width: 3px; height: 3px;
+  border-radius: 50%;
+  background: #11806a;
+  box-shadow: 5px 0 0 #11806a, 10px 0 0 #11806a;
+}
+/* bekleme: buton üzerinde aşağı doğru boşalan karartma */
+.qc-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 20, 39, 0.55);
+  transform-origin: bottom;
+  transform: scaleY(0);
+  pointer-events: none;
+}
+.qc-btn.qc-cool::after { animation: qcDrain var(--qc-cd, 1500ms) linear forwards; }
+@keyframes qcDrain { from { transform: scaleY(1); } to { transform: scaleY(0); } }
+
+/* ---------- HUD: mesaj paneli ---------- */
+.qc-panel {
+  position: absolute;
+  z-index: 5;
+  top: calc(66px + var(--safe-t));
+  left: calc(10px + var(--safe-l));
+  width: 336px;
+  max-width: calc(100vw - 20px - var(--safe-l) - var(--safe-r));
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: linear-gradient(180deg, rgba(13, 74, 122, 0.96), rgba(5, 42, 80, 0.96));
+  border: 4px solid var(--outline);
+  border-radius: 16px;
+  box-shadow: 0 5px 0 var(--outline), 0 10px 24px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  touch-action: manipulation;
+  animation: qcPop 0.14s ease-out;
+  font-family: var(--font);
+}
+@keyframes qcPop { from { opacity: 0; transform: translateY(-8px) scale(0.96); } to { opacity: 1; transform: none; } }
+.qc-sec-label {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #9fe3ff;
+  margin: 2px 2px 0;
+}
+.qc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.qc-grid-all { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.qc-grid-emoji { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 4px; }
+
+.qc-chip {
+  position: relative;
+  min-height: 36px;
+  padding: 3px 6px;
+  font-family: var(--font);
+  font-weight: bold;
+  font-size: 14px;
+  line-height: 1.1;
+  color: #fff;
+  background: linear-gradient(180deg, #2c78c9, #1a4f8f);
+  border: 2px solid var(--outline);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--outline);
+  text-shadow: 0 1px 0 var(--outline);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: transform 0.06s ease, filter 0.15s, opacity 0.15s;
+}
+.qc-chip.qc-team { background: linear-gradient(180deg, #23a585, #127059); }
+.qc-chip:hover { filter: brightness(1.12); }
+.qc-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--outline); }
+.qc-chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.qc-chip.qc-emoji {
+  font-size: 22px;
+  padding: 0;
+  background: rgba(3, 20, 39, 0.55);
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+  text-shadow: none;
+}
+.qc-key {
+  position: absolute;
+  top: 1px; right: 3px;
+  font-size: 9px;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.7);
+  text-shadow: none;
+}
+body.touch .qc-key { display: none; }
+.qc-shake { animation: qcShake 0.3s ease; }
+@keyframes qcShake { 0%, 100% { translate: 0; } 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+/* bekleme sırasında çipler soluk */
+.qc-panel.qc-cool .qc-chip, .qc-box.qc-cool .qc-chip { opacity: 0.45; }
+
+/* ---------- HUD: kısa süreli sohbet kaydı ---------- */
+.qc-log {
+  position: absolute;
+  left: calc(14px + var(--safe-l));
+  bottom: calc(118px + var(--safe-b));
+  max-width: min(340px, 44vw);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  pointer-events: none;
+  font-family: var(--font);
+}
+.qc-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 9px;
+  font-size: 14px;
+  font-weight: bold;
+  color: #fff;
+  background: rgba(3, 20, 39, 0.72);
+  border: 2px solid rgba(3, 20, 39, 0.95);
+  border-radius: 10px;
+  white-space: nowrap;
+  animation: qcLineIn 0.2s ease-out;
+  transition: opacity 0.6s ease;
+}
+.qc-line.out { opacity: 0; }
+@keyframes qcLineIn { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+.qc-name { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 9em; }
+.qc-name.blue { color: #7cc0ff; }
+.qc-name.red { color: #ff7c88; }
+.qc-name.mine { color: #4dff9a; }
+.qc-tag {
+  flex: none;
+  font-size: 9px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 0 4px;
+  border-radius: 6px;
+  color: #04261d;
+  background: #5fe0b8;
+}
+.qc-msg { overflow: hidden; text-overflow: ellipsis; }
+.qc-line-emoji .qc-msg { font-size: 1.35em; line-height: 1; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+
+/* ---------- Lobi ve maç sonu kutusu ---------- */
+.qc-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: rgba(3, 20, 39, 0.55);
+  border: 3px solid var(--outline);
+  border-radius: 14px;
+  font-family: var(--font);
+}
+.qc-box-lobby { grid-column: 1 / -1; }
+.qc-box-lines { display: flex; flex-direction: column; gap: 3px; min-height: 22px; }
+.qc-box-lines .qc-line { background: transparent; border: none; padding: 0 2px; font-size: 13px; animation: none; }
+.qc-box-empty { font-size: 12px; font-weight: bold; color: #9fc7dd; padding: 2px; }
+.qc-box-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.qc-box .qc-chip { min-height: 32px; font-size: 13px; padding: 2px 7px; flex: none; }
+.qc-box .qc-chip.qc-emoji { font-size: 18px; width: 34px; padding: 0; }
+.qc-box-over { padding: 6px 8px; gap: 4px; }
+.qc-box-over .qc-box-lines { min-height: 18px; }
+.qc-box-over .qc-box-chips { justify-content: center; }
+
+/* ---------- Duyarlılık ---------- */
+/* Dokunmatik: can/inci göstergesi sol üstte; kayıt onun altında */
+body.touch .qc-log { bottom: auto; top: calc(152px + var(--safe-t)); left: calc(12px + var(--safe-l)); max-width: min(320px, 40vw); }
+
+@media (max-width: 760px), (max-height: 520px) {
+  .qc-btn { width: 44px; height: 44px; top: calc(8px + var(--safe-t)); left: calc(112px + var(--safe-l)); border-width: 3px; border-radius: 12px; }
+  .qc-panel { top: calc(58px + var(--safe-t)); left: calc(8px + var(--safe-l)); width: 318px; padding: 6px 8px 8px; border-width: 3px; gap: 3px; }
+  .qc-chip { min-height: 32px; font-size: 13px; }
+  .qc-chip.qc-emoji { font-size: 20px; }
+  .qc-grid { gap: 5px; }
+  .qc-line { font-size: 12px; padding: 1px 7px; }
+  body.touch .qc-log { top: calc(138px + var(--safe-t)); left: calc(8px + var(--safe-l)); }
+}
+@media (max-height: 520px) {
+  .qc-box { padding: 5px 6px; gap: 4px; border-width: 2px; }
+  .qc-box .qc-chip { min-height: 30px; font-size: 12px; padding: 1px 7px; }
+  .qc-box .qc-chip.qc-emoji { font-size: 17px; width: 34px; }
+  .qc-box-lines .qc-line { font-size: 12px; }
+  /* maç sonu kısa ekranda: kutu yok; son mesaj ve çipler tek satırda (kayar) */
+  .qc-box-over { flex-direction: row; align-items: center; gap: 8px; padding: 0; background: none; border: none; }
+  .qc-box-over .qc-box-lines { flex: 0 1 auto; min-width: 0; min-height: 0; max-width: 34%; }
+  .qc-box-over .qc-box-lines .qc-line:not(:last-child), .qc-box-over .qc-box-empty { display: none; }
+  .qc-box-over .qc-box-lines .qc-line { overflow: hidden; }
+  .qc-box-over .qc-chip { min-height: 28px; }
+  .qc-box-over .qc-chip.qc-emoji { width: 30px; font-size: 16px; }
+  .qc-box-over .qc-box-chips { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; touch-action: pan-x; scrollbar-width: none; }
+  .qc-box-over .qc-box-chips::-webkit-scrollbar { display: none; }
+}
+@media (max-height: 400px) {
+  .qc-panel .qc-sec-label { display: none; }
+  .qc-panel { gap: 5px; }
+}
+/* Telefon dikey: skor tablosu aşağıda; can göstergesi 110px'te */
+@media (max-width: 600px) and (orientation: portrait) {
+  body.touch .qc-log { top: calc(192px + var(--safe-t)); max-width: 70vw; }
+  .qc-panel { top: calc(58px + var(--safe-t)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qc-panel, .qc-line { animation: none; }
+}

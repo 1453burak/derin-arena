@@ -170,6 +170,10 @@ Ek metodlar:
   Görsel efektler (patlama, mürekkep bulutu, ışın, sonar, yunus atlayışı, parçacıklar) istemcide de görünmeli.
 - Çalılarda saklanma istemci tarafında kendi takımına göre uygulanır (hile koruması gerekmez).
 - Host'un kendisi de oyuncudur: host makinesinde host oyuncusu yerel girdiyle (tek oyunculu gibi) oynar.
+- Tüm modlar: `game.showChat(who, msgId)` → bool — `who`: playerId (string), birim id (number) veya `'local'`
+  (yerel oyuncu). Birimin üstünde ~3 sn konuşma balonu çizer (görünmeyen birimde çizilmez). Takım görünürlüğünü ve
+  kayıt satırını ÇAĞIRAN halleder. Botların kendiliğinden mesajları (single/host) `onEvent('chat', {name, team, msgId, bot:true})`
+  olarak bildirilir (balon motor tarafından çizilir).
 
 ## Ağ API — `js/net.js` (`window.SeaNet`)
 ```js
@@ -189,10 +193,18 @@ SeaNet.on(event, fn); SeaNet.off(event, fn)
 //  'playerLeft'   ({ playerId, name })       — herkeste (host oyun içindeyse game.removePlayer çağrılır)
 //  'disconnected' ({ reason })               — bağlantı koptu / host ayrıldı (istemci) — Türkçe reason
 //  'error'        ({ code, message })
+//  'chat'         ({ playerId, msgId, team, name }) — host onaylı hızlı mesaj (kendi mesajın da gelir; takım mesajı yalnızca o takıma)
 SeaNet.sendInput(netInput)                  // istemci → host
 SeaNet.broadcastSnapshot(snap)              // host → herkes
 SeaNet.endMatch()                           // host: maç bitti → herkes lobiye ('end' yayınlanır)
+SeaNet.sendChat(msgId) -> bool              // hızlı mesaj gönder (görüntü 'chat' olayıyla gelir)
 ```
+- **Hızlı mesajlar (PROTOCOL_VERSION 2):** istemci → host `{t:'chat', m:id}`; host doğrular (tamsayı,
+  `SeaChat.isValid`), oyuncu başına hız sınırı uygular (≥1,2 sn aralık, 9,5 sn'de en fazla 5; istemci 1,5 sn / 10 sn'de 5
+  uygular), takım mesajlarını (`SeaChat.isTeamOnly`) lobide atar, sonra `{t:'chat', from, m, team}` gönderir —
+  takım mesajını YALNIZCA gönderenin takımındaki oyunculara (host'un kendisi dahil), diğerlerini herkese. Geçersiz/fazla
+  mesajlar sessizce atılır (`_debug().stats.chatDropped`). Metin tablosu `js/quickchat.js`'te; ağda sadece numara gider.
+- Bot mesajları snapshot `fx` içinde `{k:'c', u:birimId, m:id}` olarak gider; istemci rakip takımın takım mesajını göstermez.
 - Host, lobi durumunun tek doğru kaynağıdır; "hepsi hazır → geri sayım → start" mantığı net.js'de host tarafında.
 - Takım dengesi: katılana otomatik olarak az kişili takım atanır; oyuncu değiştirmek isterse ve yer varsa değiştirebilir.
 - Heartbeat/ping ~1 sn; 6 sn yanıt yoksa oyuncu düşmüş sayılır. Host ayrılırsa istemciler 'disconnected' alır.

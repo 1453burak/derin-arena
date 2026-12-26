@@ -43,7 +43,7 @@
   var PEER_PREFIX = 'derinarena-v1-' + SITE_CHANNEL + '-';
   var CODE_ALPHABET = '0123456789'; // oda kodu sadece rakamlardan oluşur
   var CODE_LEN = 6;
-  var PROTOCOL_VERSION = 1;
+  var PROTOCOL_VERSION = 2;       // 2: hızlı mesajlar ({t:'chat'})
   var MAX_PLAYERS = 6;
   var MAX_PER_TEAM = 3;
   var NAME_MAX = 12;
@@ -178,7 +178,8 @@
       chunkSeq: 1,
       // ortak
       tickTimer: null,
-      stats: { sent: 0, recv: 0, dropped: 0, snapSkipped: 0, snapsSent: 0, snapsRecv: 0, inputsSent: 0, inputsRecv: 0 }
+      stats: { sent: 0, recv: 0, dropped: 0, snapSkipped: 0, snapsSent: 0, snapsRecv: 0, inputsSent: 0, inputsRecv: 0, chatSent: 0, chatRecv: 0, chatDropped: 0 },
+      chatTimes: {}          // host: playerId -> [ms] (hızlı mesaj hız sınırı)
     };
   }
 
@@ -406,6 +407,7 @@
           if (inp) { S.stats.inputsRecv++; emit('input', { playerId: rec.pid, input: inp }); }
           break;
         }
+        case 'chat': hostChat(rec.pid, m.m); break;
         case 'leave': removePlayer(rec.pid); break;
         default: break;
       }
@@ -486,8 +488,69 @@
       }
       case 'bye': disconnectClient('Oda sahibi ayrıldı.'); break;
       case 'kick': disconnectClient(typeof m.reason === 'string' ? sanitizeName(m.reason) : 'Odadan çıkarıldın.'); break;
+      case 'chat': {
+        var from = sanitizeId(m.from), cid = m.m, cteam = sanitizeTeam(m.team);
+        if (!from || !chatValid(cid) || !cteam) { S.stats.chatDropped++; break; }
+        // savunma: takım mesajı yalnızca kendi takımımızdansa (host zaten süzer)
+        if (chatTeamOnly(cid) && cteam !== myTeam()) { S.stats.chatDropped++; break; }
+        S.stats.chatRecv++;
+        emit('chat', { playerId: from, msgId: cid, team: cteam, name: playerName(from) });
+        break;
+      }
       default: break;
     }
+  }
+
+  // ---------------------------------------------------------------- hızlı mesajlar
+  // Metin tablosu js/quickchat.js'te (window.SeaChat); ağda yalnızca sayısal id gider.
+  var CHAT_MIN_GAP = 1200;          // ms (istemci 1500 uygular; ağ titremesi payı)
+  var CHAT_WINDOW = 9500, CHAT_WINDOW_MAX = 5;
+  function chatValid(id) {
+    var C = window.SeaChat;
+    return typeof id === 'number' && isFinite(id) && Math.floor(id) === id && id >= 0 &&
+      !!C && typeof C.isValid === 'function' && C.isValid(id);
+  }
+  function chatTeamOnly(id) { var C = window.SeaChat; return !!(C && C.isTeamOnly && C.isTeamOnly(id)); }
+  function myTeam() {
+    if (S.role === 'host') { var p = findPlayer(S.myId); return p ? p.team : null; }
+    if (S.lobby) for (var i = 0; i < S.lobby.players.length; i++) if (S.lobby.players[i].id === S.myId) return S.lobby.players[i].team;
+    return null;
+  }
+  function playerName(id) {
+    var list = S.role === 'host' ? S.players : (S.lobby ? S.lobby.players : []);
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
+    return 'Oyuncu';
+  }
+  // Host: bir oyuncunun mesajını doğrula, hız sınırla ve ilgili oyunculara dağıt. Kabul edildiyse true.
+  function hostChat(pid, id) {
+    if (S.role !== 'host') return false;
+    var p = findPlayer(pid);
+    if (!p || !chatValid(id)) { S.stats.chatDropped++; return false; }
+    var teamOnly = chatTeamOnly(id);
+    // lobide taktik mesajların anlamı yok: yalnızca maç sırasında
+    if (teamOnly && S.lobbyState !== 'playing') { S.stats.chatDropped++; return false; }
+    var t = now(), list = S.chatTimes[pid] || (S.chatTimes[pid] = []);
+    while (list.length && t - list[0] >= CHAT_WINDOW) list.shift();
+    if ((list.length && t - list[list.length - 1] < CHAT_MIN_GAP) || list.length >= CHAT_WINDOW_MAX) { S.stats.chatDropped++; return false; }
+    list.push(t);
+    var msg = { t: 'chat', from: pid, m: id, team: p.team };
+    for (var q in S.peers) if (S.peers.hasOwnProperty(q)) {
+      if (teamOnly) { var qp = findPlayer(q); if (!qp || qp.team !== p.team) continue; }
+      send(S.peers[q].conn, msg);
+    }
+    var me = findPlayer(S.myId);
+    if (!teamOnly || (me && me.team === p.team)) emit('chat', { playerId: pid, msgId: id, team: p.team, name: p.name });
+    return true;
+  }
+  // Genel: kendi hızlı mesajını gönder. Gösterim, host onayıyla gelen 'chat' olayıyla yapılır.
+  function sendChat(id) {
+    if (!chatValid(id)) return false;
+    if (S.role === 'host') return hostChat(S.myId, id);
+    if (S.role === 'client' && S.hostConn && S.myId) {
+      S.stats.chatSent++;
+      return send(S.hostConn, { t: 'chat', m: id });
+    }
+    return false;
   }
   function sanitizePlayers(arr, withLobbyFields) {
     if (!Array.isArray(arr) || arr.length > MAX_PLAYERS) return null;
@@ -774,6 +837,7 @@
     sendInput: sendInput,
     broadcastSnapshot: broadcastSnapshot,
     endMatch: endMatch,
+    sendChat: sendChat,
     normalizeCode: normalizeCode,
     _debug: debug
   };

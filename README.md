@@ -26,6 +26,8 @@ statik sunucuyla da yayınlayabilirsiniz (ör. telefondan oynamak için).
 | `ESC` veya `P` | Duraklat / devam et |
 | `Enter` | Menüde ilerle / seçili karakterle başla |
 | `M` | Sesi aç / kapat |
+| `T` | Hızlı mesaj panelini aç / kapat (`ESC` paneli kapatır) |
+| `1`–`8` | Hızlı mesajı doğrudan gönder (1 Bana gel!, 2 Saldır!, 3 Geri çekil!, 4 İnci bende!, 5 Yardım et!, 6 Savun!, 7 Teşekkürler!, 8 İyi oyun!) |
 
 Tek oyunculuda pencereden çıkınca veya sekme değiştirince oyun otomatik duraklar (çok oyunculuda maç durmaz).
 
@@ -34,7 +36,7 @@ Tek oyunculuda pencereden çıkınca veya sekme değiştirince oyun otomatik dur
 - **Ekranın sağ yarısı:** nişan joystick'i belirir; sürükleyerek nişan alın, **bırakınca ateş edin**
   (kısa dokunuş en yakın rakibe ateş eder)
 - **Yıldız butonu:** süper yetenek — çevresindeki sarı halka süperin doluluğunu gösterir
-- Sol üstte duraklat ve ses butonları bulunur.
+- Sol üstte duraklat, ses ve **hızlı mesaj** (konuşma balonu) butonları bulunur.
 - Hasar alınca, ölünce ve süper hazır olunca telefon kısaca titreşir (destekleyen cihazlarda).
 
 ## Telefonda oynama
@@ -83,6 +85,32 @@ Kurallar ve notlar:
 - Çok oyunculu mod sayfanın bir web sunucusundan (ör. GitHub Pages) açılmasını gerektirir; `file://` ile de
   çalışabilir ama PeerJS kütüphanesi internetten yüklenir — yüklenemezse sadece tek oyunculu mod açık kalır.
 
+### Davet linki
+
+- Lobide **Davet Linki** düğmesi oda linkini paylaşır: telefonda paylaşım menüsü açılır, bilgisayarda link panoya
+  kopyalanır ("Davet linki kopyalandı"). **WhatsApp** düğmesi hazır mesajla WhatsApp'ı açar.
+- Link biçimi: `<oyunun adresi>?oda=123456` (ör. `https://1453burak.github.io/derin-arena/?oda=482915`).
+- Linki açan kişi doğrudan çok oyunculu ekranına gelir: kod doludur, "Arkadaşın seni 482915 numaralı odaya davet
+  etti" yazar; takma adını kontrol edip **Odaya Katıl**'a basar. `?oda=` adres çubuğundan hemen silinir (sayfa
+  yenilenince tekrar tetiklenmez). Geçersiz kod sessizce yoksayılır; oda yoksa / doluysa / maç sürüyorsa normal
+  hata mesajı çıkar ve kod kutuda kalır.
+- Oda kanalı siteye özeldir: **test sitesinin linki yalnızca test sitesinde**, canlı sitenin linki canlı sitede çalışır.
+- Kod: `js/invite.js` (`window.SeaInvite`), `css/invite.css`; açılışta `main.js` → `SeaInvite.boot()`.
+
+### Hızlı mesajlar
+
+- Serbest yazı yok: yalnızca hazır mesajlar (moderasyon gerekmez). Oyunda sol üstteki konuşma balonu butonu
+  (veya `T`) paneli açar; mesaja dokununca gönderilir ve panel kapanır. Bilgisayarda `1`–`8` doğrudan gönderir.
+- **Takıma** (yalnızca takım arkadaşları görür): Bana gel!, Saldır!, Geri çekil!, İnci bende!, Yardım et!, Savun!
+- **Herkese**: Teşekkürler!, İyi oyun!, Merhaba!, Bravo! ve 👍 😂 😮 😡 🐬 🎉
+- Mesaj, gönderenin canlısının üstünde ~3 sn konuşma balonu (takım renginde kenarlık) ve sol tarafta kısa bir
+  kayıt satırı ("Bora: Bana gel!") olarak görünür. Lobide ve maç sonu ekranında yalnızca "herkese" mesajları ve
+  son mesajların listesi vardır. Tek oyunculuda da çalışır (balon yalnızca yerelde).
+- Sınır: 1,5 sn'de 1, 10 sn'de en fazla 5 mesaj (istemcide ve host'ta uygulanır; fazlası atılır).
+- Botlar ara sıra tepki verir (takım arkadaşının "Bana gel!"ine 👍, maç sonunda "İyi oyun!" vb.).
+- Kod: `js/quickchat.js` (`window.SeaChat`, mesaj tablosu burada), `css/quickchat.css`; ağda yalnızca mesaj
+  numarası gider (`{t:'chat', m}`), protokol sürümü 2.
+
 ## Oyun modu: İnci Avı
 
 - Tek oyunculuda takımınız **mavi** (alt taraf): siz + 2 bot. Rakip takım **kırmızı** (üst taraf): 3 bot.
@@ -130,7 +158,14 @@ oyun/
 │                       olayları HUD'a aktarma, ESC ile duraklatma, menü arkasındaki demo maç)
 ├── js/analytics-config.js İstatistik ayarları (Supabase adresi + herkese açık anahtar, canlı site adresi)
 ├── js/analytics.js     Anonim istatistikler (SeaStats): ziyaret, oynama süresi ve maç sonuçlarını Supabase'e yazar
+├── js/invite.js        Davet linki (SeaInvite): lobide paylaş/kopyala/WhatsApp, ?oda=123456 ile açılınca katılma ekranı
+├── css/invite.css      Davet linki düğmeleri ve davet bilgisi stilleri
+├── js/quickchat.js     Hızlı mesajlar (SeaChat): hazır mesaj tablosu, oyun içi panel + kayıt, lobi/maç sonu kutusu
+├── css/quickchat.css   Hızlı mesaj stilleri
 ├── supabase/schema.sql İstatistik veritabanı şeması ve erişim kuralları (Supabase SQL Editor'de çalıştırılır)
+├── supabase/leaderboard.sql Liderlik tablosu: sunucuda puan hesabı/kontrolü + herkese açık leaderboard() fonksiyonu
+├── js/leaderboard.js   Liderlik tablosu (SeaBoard): menü ve oyun sonu butonları, Bu Hafta / Tüm Zamanlar listesi
+├── css/leaderboard.css Liderlik tablosu stilleri
 ├── manifest.webmanifest Web uygulaması bildirimi (ana ekrana ekleme: tam ekran, yatay)
 ├── icon.svg            Uygulama / sekme simgesi
 ├── CONTRACT.md         Modüller arası sözleşme (API ve olay tanımları)
@@ -211,6 +246,31 @@ tarayıcı konsoluna yazar) — bu satırlar da veritabanına gider, denemeden s
    (`service_role` / `secret` anahtarını **asla** yazma). Bu anahtar herkese açık olacak şekilde tasarlanmıştır:
    oyun sadece yeni satır ekleyebilir; okuma ve silme yalnızca yönetici girişiyle yapılabilir.
 5. Değişikliği canlıya al. Toplanan veriler yönetim panelinden (`admin.html`) görülür, filtrelenir ve silinir.
+
+## Liderlik tablosu
+
+Ana menüdeki **Liderlik** butonu ve oyun sonu ekranındaki **Liderlik Tablosu** butonu sıralamayı açar
+(oyun sonunda bir katman olarak açılır; çok oyunculuda odadan çıkılmaz, lobiye dönülünce kendiliğinden kapanır).
+- **Bu Hafta** (Pazartesi 00:00, Türkiye saatinden beri) ve **Tüm Zamanlar** sekmeleri; ilk 20 oyuncu.
+- Sıralama: oyuncunun **toplam başarı puanı** (eşitlikte en iyi maç puanı). Ayrıca maç, galibiyet ve en iyi puan gösterilir.
+  İlk üç altın / gümüş / bronz; kendi satırın yeşil ve **Sen** etiketli (ilk 20'de değilsen gerçek sıranla en altta).
+- Oyuncular tarayıcıdaki rastgele kimlikle (`derinArena.vid`) ayrılır; adı en son maçındaki takma addır.
+  Tabloda kimlik veya başka tanımlayıcı bilgi **gösterilmez**, sadece takma ad ve toplamlar.
+- **Sadece canlı sitede oynanan maçlar sayılır** (veri sadece oradan toplanır). Tablo, ayarlar doluysa her sitede
+  okunabilir; test sitesi de canlı sıralamayı gösterir.
+- Sayılmayanlar: maçtan ayrılmalar, 15 saniyeden kısa maçlar ve imkânsız değerli (aşağıya bak) maçlar.
+  Sonuçlar 30 saniye önbellekte tutulur.
+
+**Kurulum (bir kez):** `supabase/schema.sql`'den sonra Supabase **SQL Editor**'de `supabase/leaderboard.sql`
+dosyasının tamamını çalıştır. Bu dosya `matches` tablosuna `ranked` sütunu, puanı sunucuda yeniden hesaplayan bir
+tetikleyici ve herkese açık, salt okunur `leaderboard(p_period, p_visitor, p_limit)` fonksiyonunu ekler; mevcut
+maçların puanlarını da aynı kurallarla yeniden hesaplar. Tekrar çalıştırmak zararsızdır.
+
+**Hile hakkında:** Maç değerleri (öldürme, inci, hasar…) oyuncunun tarayıcısından gelir; kararlı biri sahte değer
+gönderebilir. Bunu zorlaştırmak için sunucu, gönderilen puanı **yok sayıp yeniden hesaplar** ve 2:30'luk bir maçta
+imkânsız değerleri (40'tan fazla öldürme / inci / ölüm, 250.000'den fazla hasar) kırpıp o maçı **sıralama dışı**
+bırakır. Yine de şüpheli bir oyuncu görürsen yönetim panelinden (`admin.html` → Oyuncular) o oyuncunun maçlarını
+silebilirsin; silinen maçlar sıralamadan da düşer.
 
 ## Notlar
 
