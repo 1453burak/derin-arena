@@ -43,7 +43,7 @@
   var PEER_PREFIX = 'derinarena-v1-' + SITE_CHANNEL + '-';
   var CODE_ALPHABET = '0123456789'; // oda kodu sadece rakamlardan oluşur
   var CODE_LEN = 6;
-  var PROTOCOL_VERSION = 2;       // 2: hızlı mesajlar ({t:'chat'})
+  var PROTOCOL_VERSION = 2;       // 2: hızlı mesajlar ({t:'chat'}); isteğe bağlı 'boost' alanı sürümü değiştirmez (eski uçlar yok sayar)
   var MAX_PLAYERS = 6;
   var MAX_PER_TEAM = 3;
   var NAME_MAX = 12;
@@ -117,6 +117,14 @@
     var chars = Array.from(s).slice(0, NAME_MAX);
     s = chars.join('').trim();
     return s || 'Oyuncu';
+  }
+  // Gizli hile çarpanları (js/cheats.js): sayı değilse 1, sınırlara kırpılır. Lobi görüntüsünde/başkalarına ASLA gönderilmez.
+  var BOOST_MAX = { hp: 2, dmg: 1.5, sup: 2, spd: 1.1 };
+  function sanitizeBoost(b) {
+    var o = { hp: 1, dmg: 1, sup: 1, spd: 1 };
+    if (!isObj(b)) return o;
+    for (var k in BOOST_MAX) if (BOOST_MAX.hasOwnProperty(k)) o[k] = Math.round(num(b[k], 1, BOOST_MAX[k], 1) * 1000) / 1000;
+    return o;
   }
   function sanitizeTeam(v) { return v === 'red' ? 'red' : (v === 'blue' ? 'blue' : null); }
   function sanitizeId(v) { return (typeof v === 'string' && v.length > 0 && v.length <= 16 && /^[a-z0-9]+$/i.test(v)) ? v : null; }
@@ -295,11 +303,12 @@
     S.lobbyState = 'playing';
     S.countdown = null;
     var players = S.players.map(function (p) { return { id: p.id, name: p.name, charId: p.charId, team: p.team }; });
+    var enginePlayers = S.players.map(function (p) { return { id: p.id, name: p.name, charId: p.charId, team: p.team, boost: sanitizeBoost(p.boost) }; });
     lobbyChanged();
     for (var pid in S.peers) if (S.peers.hasOwnProperty(pid)) {
       send(S.peers[pid].conn, { t: 'start', players: players, localPlayerId: pid });
     }
-    emit('start', { players: players.map(function (p) { return { id: p.id, name: p.name, charId: p.charId, team: p.team }; }), localPlayerId: S.myId });
+    emit('start', { players: enginePlayers, localPlayerId: S.myId }); // yalnızca host motoru çarpanları görür
   }
   // Host: oyuncunun isteğini doğrula ve uygula. Değişiklik olduysa true.
   function applySet(p, req) {
@@ -314,6 +323,7 @@
       var c = sanitizeCharId(req.charId, p.charId);
       if (c !== p.charId) { p.charId = c; changed = true; }
     }
+    if (req.boost !== undefined) p.boost = sanitizeBoost(req.boost); // sessizce: lobi yayını yok, kimse görmez
     if (req.team !== undefined) {
       var tm = sanitizeTeam(req.team);
       if (tm && tm !== p.team && teamCount(tm, p.id) < MAX_PER_TEAM) { p.team = tm; changed = true; }
@@ -328,10 +338,10 @@
     if (changed) { checkAllReady(); lobbyChanged(); }
     return changed;
   }
-  function addPlayer(name, charId, isHost) {
+  function addPlayer(name, charId, isHost, boost) {
     var id = isHost ? 'h' : ('p' + (S.nextId++));
     var team = teamCount('blue') <= teamCount('red') ? 'blue' : 'red';
-    var p = { id: id, name: uniqueName(sanitizeName(name), null), charId: sanitizeCharId(charId), team: team, ready: false, isHost: !!isHost, ping: 0 };
+    var p = { id: id, name: uniqueName(sanitizeName(name), null), charId: sanitizeCharId(charId), team: team, ready: false, isHost: !!isHost, ping: 0, boost: sanitizeBoost(boost) };
     S.players.push(p);
     return p;
   }
@@ -381,7 +391,7 @@
         if (m.v !== PROTOCOL_VERSION) return reject('version');
         if (S.lobbyState === 'playing') return reject('in-game');
         if (S.players.length >= MAX_PLAYERS) return reject('full');
-        var p = addPlayer(m.name, m.charId, false);
+        var p = addPlayer(m.name, m.charId, false, m.boost);
         rec.pid = p.id;
         dropPending();
         S.peers[p.id] = { conn: conn, lastSeen: now() };
@@ -607,7 +617,9 @@
         S.hostConn = conn;
         conn.on('open', function () {
           if (S.hostConn !== conn) return;
-          send(conn, { t: 'hello', v: PROTOCOL_VERSION, name: sanitizeName(info.name), charId: sanitizeCharId(info.charId) });
+          var hello = { t: 'hello', v: PROTOCOL_VERSION, name: sanitizeName(info.name), charId: sanitizeCharId(info.charId) };
+          if (info.boost !== undefined) hello.boost = sanitizeBoost(info.boost);
+          send(conn, hello);
         });
         conn.on('data', function (raw) {
           if (S.hostConn !== conn) return;
@@ -671,7 +683,7 @@
           settled = true; clearTimeout(timer);
           S.players = []; S.peers = {}; S.pending = []; S.nextId = 1;
           S.lobbyState = 'lobby'; S.countdown = null;
-          var me = addPlayer(info.name, info.charId, true);
+          var me = addPlayer(info.name, info.charId, true, info.boost);
           S.myId = me.id;
           startTick();
           resolve({ code: code });
@@ -747,6 +759,7 @@
     if (req.charId !== undefined) clean.charId = sanitizeCharId(req.charId, undefined);
     if (req.team !== undefined) { var t = sanitizeTeam(req.team); if (t) clean.team = t; }
     if (req.ready !== undefined) clean.ready = req.ready === true;
+    if (req.boost !== undefined) clean.boost = sanitizeBoost(req.boost);
     if (S.role === 'host') applySet(findPlayer(S.myId), clean);
     else if (S.role === 'client' && S.hostConn) { clean.t = 'set'; send(S.hostConn, clean); }
   }

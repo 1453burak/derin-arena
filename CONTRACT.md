@@ -257,3 +257,23 @@ SeaEngine.hasThemes()   // bool
   (konsola bir kez uyarı). Kancalar kare başına büyük nesne üretmemeli (telefon performansı).
 - Tema script'leri `engine.js`/`ui.js`'den sonra, `main.js`'den önce yüklenir; temayı kapatmak için
   index.html'deki iki satırı (`<link>` + `<script>`) kaldırmak yeterlidir, başka hiçbir özellik temaya bağlı değildir.
+
+---------------------------------------------------------------------------------------------------
+# Gizli hile kodları (`js/cheats.js` → `window.SeaCheats`)
+
+Oyunun sahibinin bazı oyunculara verdiği gizli kodlar. Kodlar depoda yalnızca SHA-256 özeti olarak durur.
+```js
+SeaCheats.getBoost()   // { hp, dmg, sup, spd } — 1 = yok; sınırlar hp ≤ 2, dmg ≤ 1.5, sup ≤ 2, spd ≤ 1.1
+SeaCheats.isActive(); SeaCheats.clear(); SeaCheats.apply(code) -> Promise<{ok, boost}>; SeaCheats.onChange(fn)
+```
+- Motor: `createGame({ playerBoost })` (single: yerel oyuncu; client: yalnızca kendi hareket tahmini) ve host'ta
+  `players[i].boost` (motor yeniden temizler/kırpar). Etkisi: maxHp (doğuş/yeniden doğuş canı dahil), birimin
+  verdiği TÜM hasar (`hurt` içinde kaynağa göre), süper dolum hızı (hile hasarından değil temel hasardan), hareket hızı.
+  Botlara hiç uygulanmaz; ayrılan oyuncunun birimi bota dönünce çarpanlar kaldırılır. İstemciler yalnızca snapshot
+  meta'sındaki `mh`'yi (can barı oranı) görür.
+- Ağ (PROTOCOL_VERSION **2 kalır**): `hello` ve `set` mesajlarında isteğe bağlı `boost` alanı;
+  `SeaNet.createRoom/joinRoom(…, { boost })`, `SeaNet.setLocal({ boost })`. Host sayıları temizler/kırpar, lobi
+  görüntüsüne ve diğer oyunculara giden `start` mesajına KOYMAZ; yalnızca kendi motoruna verir. Eski istemciler alanı
+  göndermez (çarpan 1), eski host'lar bilinmeyen alanı yok sayar → uyumlu, sürüm artışı gerekmez.
+- İstatistik: `SeaStats.matchStart({ …, boosted })` → `matches.boosted` (`supabase/cheats.sql`). Sütun yoksa
+  insert bir kez `boosted` olmadan yeniden denenir. Yönetim paneli `boosted = true` satırlara "hileli" etiketi koyar.

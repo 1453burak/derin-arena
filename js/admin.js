@@ -358,6 +358,7 @@
       p.scoreSum += m.score || 0; if ((m.score || 0) > p.scoreMax) p.scoreMax = m.score || 0;
       p.kills += m.kills || 0; p.deaths += m.deaths || 0; p.pearls += m.pearls || 0; p.damage += m.damage || 0;
       p.chars[m.char_id] = (p.chars[m.char_id] || 0) + 1;
+      if (m.boosted === true) p.boosted = (p.boosted || 0) + 1;
       touchPlayer(p, m.player_name, m.created_at);
     }
     for (i = 0; i < list.length; i++) {
@@ -595,6 +596,13 @@
   var tables = {};
 
   function resultCell(r) { var s = el('span', 'pill pill-' + (r || 'left'), RESULT_NAMES[r] || r || '–'); return s; }
+  // Gizli hile kodu açıkken oynanan maç (supabase/cheats.sql → boosted; sütun yoksa hiç görünmez)
+  function cheatBadge() { var b = el('span', 'pill pill-cheat', 'hileli'); b.title = 'Gizli hile kodu açıkken oynandı (can/hasar çarpanı)'; return b; }
+  function matchResultCell(m) {
+    var r = resultCell(m.result);
+    if (m.boosted !== true) return r;
+    var w = el('span', 'result-cell'); w.appendChild(r); w.appendChild(cheatBadge()); return w;
+  }
   function teamCell(t) { if (!t) return el('span', 'muted', '–'); var s = el('span', 'team team-' + t); s.appendChild(el('i', 'dot')); s.appendChild(document.createTextNode(TEAM_NAMES[t] || t)); return s; }
   function scoreLine(m) {
     if (m.blue_score == null && m.red_score == null) return null;
@@ -615,7 +623,7 @@
     { key: 'mode', label: 'Mod', val: function (m) { return MODE_NAMES[m.mode] || m.mode; }, str: true },
     { key: 'char_id', label: 'Karakter', val: function (m) { return charName(m.char_id); }, str: true },
     { key: 'team', label: 'Takım', val: function (m) { return TEAM_NAMES[m.team] || ''; }, str: true, node: function (m) { return teamCell(m.team); } },
-    { key: 'result', label: 'Sonuç', val: function (m) { return RESULT_NAMES[m.result] || m.result; }, str: true, node: function (m) { return resultCell(m.result); } },
+    { key: 'result', label: 'Sonuç', val: function (m) { return RESULT_NAMES[m.result] || m.result; }, str: true, node: matchResultCell },
     { key: 'teamscore', label: 'Skor (M–K)', val: function (m) { return (m.blue_score || 0) - (m.red_score || 0); }, csv: function (m) { return scoreLine(m) || ''; }, node: scoreCell, num: true },
     { key: 'kd', label: 'Ö / Ö', title: 'Öldürme / Ölüm', val: function (m) { return (m.kills || 0) - (m.deaths || 0) * 0.001; }, fmt: function (m) { return (m.kills || 0) + ' / ' + (m.deaths || 0); }, num: true },
     { key: 'pearls', label: 'İnci', val: function (m) { return m.pearls || 0; }, fmt: function (m) { return num(m.pearls); }, num: true },
@@ -810,6 +818,10 @@
         return csvCell(v, true);
       }).join(';'));
     });
+    if (name === 'matches' || name === 'player-matches') {
+      lines[0] += ';Hileli';
+      rows.forEach(function (r, i) { lines[i + 1] += ';' + csvCell(r.boosted === true ? 'Evet' : ''); });
+    }
     if (name === 'players') {
       lines[0] += ';Ziyaretçi kimliği;Diğer adlar';
       rows.forEach(function (r, i) { lines[i + 1] += ';' + csvCell(r.visitor_id) + ';' + csvCell(r.aliases.join(', '), true); });
@@ -832,7 +844,8 @@
     $('drawer-title').textContent = p.name;
     var sub = 'Kimlik: ' + p.visitor_id.slice(0, 8) + '…';
     if (p.aliases.length) sub += ' · Diğer adlar: ' + p.aliases.join(', ');
-    $('drawer-sub').textContent = sub;
+    var ds = $('drawer-sub'); ds.textContent = sub;
+    if (p.boosted) { ds.appendChild(document.createTextNode(' ')); var cb = cheatBadge(); cb.textContent = 'hileli · ' + p.boosted + ' maç'; ds.appendChild(cb); }
     var k = $('drawer-kpis'); clear(k);
     kpi(k, 'Toplam süre', fmtDur(p.duration, false), num(p.visitCount) + ' ziyaret');
     kpi(k, 'Maç', num(p.matchCount), p.wins + ' G · ' + p.losses + ' M · ' + p.draws + ' B');

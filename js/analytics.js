@@ -106,7 +106,8 @@
     try { console.info.apply(console, ['[SeaStats]'].concat(Array.prototype.slice.call(arguments))); } catch (e) { /* yoksay */ }
   }
 
-  function send(path, body, keepalive) {
+  // retry(res) → Promise<bool> | null: başarısız yanıtta isteğe bağlı tek yeniden deneme
+  function send(path, body, keepalive, retry) {
     log('POST ' + path, body);
     try {
       return fetch(REST + path, {
@@ -115,7 +116,8 @@
       }).then(function (res) {
         if (!res.ok) {
           if (window.console && console.debug) console.debug('[SeaStats] ' + path + ' → HTTP ' + res.status);
-          return false;
+          var again = retry ? retry(res) : null;
+          return again || false;
         }
         return true;
       }, function (err) {
@@ -203,6 +205,7 @@
       charId: str(o.charId, 24, 'unknown'),
       team: o.team === 'red' ? 'red' : o.team === 'blue' ? 'blue' : null,
       humanPlayers: int(o.humanPlayers || 1, 1, 6),
+      boosted: o.boosted === true, // gizli hile kodu açıktı (js/cheats.js)
       t0: Date.now()
     };
   }
@@ -232,7 +235,17 @@
       red_score: o.redScore == null ? null : int(o.redScore, 0, 999)
     };
     row.score = score({ result: result, kills: row.kills, deaths: row.deaths, pearls: row.pearls, damage: row.damage });
-    send('matches', row, keepalive);
+    row.boosted = !!m.boosted;
+    // supabase/cheats.sql henüz çalıştırılmadıysa 'boosted' sütunu yoktur → PostgREST 400 (PGRST204);
+    // bu durumda bir kez 'boosted' olmadan tekrar dene (maç yine kaydedilsin).
+    send('matches', row, keepalive, function (res) {
+      if (res.status !== 400) return null;
+      return res.text().then(function (txt) {
+        if (!/boosted/i.test(txt || '')) return false;
+        var r2 = {}; for (var k in row) if (k !== 'boosted') r2[k] = row[k];
+        return send('matches', r2, keepalive);
+      }, function () { return false; });
+    });
   }
 
   function safe(fn) {

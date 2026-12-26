@@ -1,0 +1,100 @@
+/* ==========================================================
+   Derin Arena — Gizli kod kutusu (js/cheats.js)
+   ========================================================== */
+.cheat-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70; /* yan çevir uyarısının (60) üstü, bildirimin (80) altı */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(12px + var(--safe-t, 0px)) calc(12px + var(--safe-r, 0px)) calc(12px + var(--safe-b, 0px)) calc(12px + var(--safe-l, 0px));
+  background: rgba(2, 18, 38, 0.66);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: fadeIn 0.2s ease-out;
+}
+.cheat-overlay[hidden] { display: none; }
+
+.cheat-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(400px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 14px 16px 16px;
+  color: var(--foam);
+  animation: popIn 0.25s ease-out;
+}
+.cheat-head { display: flex; align-items: center; gap: 10px; }
+.cheat-title {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-heavy);
+  font-size: 28px;
+  color: var(--yellow);
+  -webkit-text-stroke: 2px var(--outline);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--outline);
+}
+.cheat-x { flex: none; width: 44px; padding: 0; font-size: 18px; }
+
+.cheat-form { display: flex; gap: 8px; }
+.cheat-input {
+  flex: 1;
+  width: 100%;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+.cheat-input::placeholder { text-transform: none; letter-spacing: 0; }
+.cheat-apply { flex: none; font-size: 18px; padding: 6px 16px; min-height: 48px; border-radius: 14px; }
+
+.cheat-status {
+  min-height: 1.3em;
+  font-size: 15px;
+  line-height: 1.3;
+  text-align: center;
+  color: #bfe3f5;
+  text-wrap: balance;
+}
+.cheat-status:empty { display: none; }
+.cheat-status.err { color: #ffb0b8; font-weight: 700; }
+.cheat-status.ok { color: #9dffbe; }
+
+.cheat-active {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  background: rgba(3, 20, 39, 0.45);
+  border: 3px solid var(--outline);
+  border-radius: 16px;
+}
+.cheat-active[hidden] { display: none; }
+.cheat-active-title { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #8fc4dd; }
+.cheat-list { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+.cheat-list li {
+  padding: 3px 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  background: linear-gradient(180deg, #fff1a6, var(--yellow));
+  border: 2px solid var(--outline);
+  border-radius: 999px;
+}
+.cheat-off { align-self: stretch; font-size: 17px; min-height: 44px; padding: 6px 14px; border-radius: 14px; }
+
+/* Yalnızca hileyi açan kişide: HUD can barında küçük ⚡ */
+body.cheat-on .hp-bar::after {
+  content: "\26A1";
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.75;
+  pointer-events: none;
+  font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+}

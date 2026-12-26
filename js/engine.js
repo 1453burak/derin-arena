@@ -488,7 +488,7 @@
         dead: false, respawnT: 0, pearls: 0, lastHurt: -99, lastAttack: -99, cd: 0,
         slowUntil: 0, slowF: 1, inflateUntil: 0, inflateTick: 0, dash: null, leap: null,
         revealUntil: 0, inBush: false, shieldUntil: 0, flash: 0, walk: rand(0, 10), moving: false,
-        st: newStats(), pid: null, remote: null
+        st: newStats(), pid: null, remote: null, bDmg: 1, bSup: 1, bSpd: 1
       };
       if (isBot) u.bot = makeBotState(u);
       units.push(u);
@@ -500,6 +500,28 @@
         react: 0, stuckT: 0.8, lx: u.x, ly: u.y, nudgeT: 0, nx: 0, ny: 0, strafe: Math.random() < 0.5 ? -1 : 1,
         strafeT: rand(0.8, 1.8), aggr: rand(0.85, 1.15), roleX: (u.idx - 1) * 260 + rand(-60, 60), aimErr: 0
       };
+    }
+    // Gizli hile çarpanları (SeaCheats): {hp, dmg, sup, spd}; 1 = yok. Sınırlar sabit, botlara asla uygulanmaz.
+    var BOOST_MAX = { hp: 2, dmg: 1.5, sup: 2, spd: 1.1 };
+    function cleanBoost(b) {
+      var o = { hp: 1, dmg: 1, sup: 1, spd: 1 };
+      if (!b || typeof b !== 'object') return o;
+      for (var key in BOOST_MAX) {
+        var v = Number(b[key]);
+        if (isFinite(v)) o[key] = Math.round(clamp(v, 1, BOOST_MAX[key]) * 1000) / 1000;
+      }
+      return o;
+    }
+    function applyBoost(u, b) {
+      b = cleanBoost(b);
+      u.bDmg = b.dmg; u.bSup = b.sup; u.bSpd = b.spd;
+      u.maxHp = Math.round(u.k.hp * b.hp); u.hp = u.maxHp;
+    }
+    function clearBoost(u) {
+      if (u.bDmg === 1 && u.bSup === 1 && u.bSpd === 1 && u.maxHp === u.k.hp) return;
+      u.bDmg = u.bSup = u.bSpd = 1;
+      u.hp = Math.min(u.hp, u.k.hp); u.maxHp = u.k.hp;
+      metaDirty = true;
     }
     function newRemoteInput() {
       return { mx: 0, my: 0, ax: 0, ay: 0, attack: false, touch: false, taps: 0, supers: 0, tapQ: false, tapT: 0, superQ: false };
@@ -521,6 +543,7 @@
       var blueOthers = shuffled(allIds.filter(function (id) { return id !== playerCharId; }));
       var redPicks = shuffled(allIds);
       player = makeUnit(playerCharId, 'blue', true, 1, !!options.demo);
+      if (!options.demo && options.playerBoost) applyBoost(player, options.playerBoost);
       makeUnit(blueOthers[0], 'blue', false, 0, true);
       makeUnit(blueOthers[1], 'blue', false, 2, true);
       makeUnit(redPicks[0], 'red', false, 0, true);
@@ -532,12 +555,12 @@
       (Array.isArray(options.players) ? options.players : []).forEach(function (p) {
         if (!p || p.id == null || seenPid[String(p.id)]) return;
         seenPid[String(p.id)] = true;
-        plist.push({ id: String(p.id), name: cleanName(p.name, 'Oyuncu'), charId: allIds.indexOf(p.charId) >= 0 ? p.charId : allIds[0], team: p.team === 'red' ? 'red' : 'blue' });
+        plist.push({ id: String(p.id), name: cleanName(p.name, 'Oyuncu'), charId: allIds.indexOf(p.charId) >= 0 ? p.charId : allIds[0], team: p.team === 'red' ? 'red' : 'blue', boost: cleanBoost(p.boost) });
       });
       if (localPlayerId == null || !seenPid[localPlayerId]) {
         var nb = plist.filter(function (p) { return p.team === 'blue'; }).length;
         if (localPlayerId == null) localPlayerId = 'host';
-        plist.unshift({ id: localPlayerId, name: 'Host', charId: playerCharId, team: nb > plist.length - nb ? 'red' : 'blue' });
+        plist.unshift({ id: localPlayerId, name: 'Host', charId: playerCharId, team: nb > plist.length - nb ? 'red' : 'blue', boost: cleanBoost(options.playerBoost) });
       }
       var SLOT_ORDER = [1, 0, 2];
       ['blue', 'red'].forEach(function (team) {
@@ -549,6 +572,7 @@
           var isLocal = h.id === localPlayerId;
           var u = makeUnit(h.charId, team, isLocal, idx, false);
           u.pid = h.id; u.name = h.name;
+          applyBoost(u, h.boost);
           if (isLocal) player = u; else u.remote = newRemoteInput();
         });
         var picks = shuffled(allIds.filter(function (id) { return !usedChars[id]; })).concat(shuffled(allIds));
@@ -630,18 +654,20 @@
     function addSuper(u, amt) {
       if (!u || u.dead) return;
       var before = u.superCharge;
-      u.superCharge = Math.min(1, u.superCharge + amt);
+      u.superCharge = Math.min(1, u.superCharge + amt * (u.bSup || 1));
       if (u.isPlayer && before < 1 && u.superCharge >= 1) { emit('superReady', {}); sfx('superReady', null, null, { isPlayer: true }); }
     }
     function hurt(t, amount, src) {
       if (!t || t.dead || match.over) return;
       if (time < t.shieldUntil || t.leap) return;
+      var dmgMul = src && src !== t && src.bDmg > 1 ? src.bDmg : 1;
+      amount *= dmgMul;
       if (isInflated(t)) amount *= 0.4;
       amount = Math.round(amount);
       if (amount <= 0) return;
       t.hp -= amount; t.lastHurt = time; t.revealUntil = time + 1.0; t.flash = 1;
       if (src && src !== t) {
-        addSuper(src, amount / src.k.superCost);
+        addSuper(src, amount / dmgMul / src.k.superCost); // süper dolumu hile hasarından değil, temel hasardan
         src.st.damageDealt += amount;
       }
       rec({ k: 'h', t: t.id, s: src ? src.id : 0, a: amount });
@@ -1245,7 +1271,7 @@
       u.flash = Math.max(0, u.flash - dt * 6);
       u.aimHold = Math.max(0, u.aimHold - dt);
       var px = u.x, py = u.y;
-      var spd = k.speed;
+      var spd = k.speed * (u.bSpd || 1);
       if (time < u.slowUntil) spd *= u.slowF;
       if (isInflated(u)) spd *= 0.85;
       var r = bodyR(u);
@@ -1745,6 +1771,7 @@
         if (u.pid !== pid || !u.remote) continue;
         u.remote = null; u.mx = u.my = 0;
         u.bot = makeBotState(u);
+        clearBoost(u);
         if (u.name.indexOf(' (bot)') < 0) u.name = u.name + ' (bot)';
         metaDirty = true;
         return true;
@@ -1756,6 +1783,7 @@
     var CL_DELAY = 0.11, CL_EXTRAP = 0.25;
     var snaps = [], clockOff = null, fxQueue = [], cUnits = {}, metaById = {}, me = null, pendingOver = null;
     var ownHud = { hp: 0, maxHp: 1, ammo: 0, superCharge: 0, pearls: 0, dead: false, respawnT: 0 };
+    var clientSpd = IS_CLIENT ? cleanBoost(options.playerBoost).spd : 1; // kendi hareket tahmini için (hız hilesi)
     var lastNewest = null, prevOwnSc = null, prevOwnAmmo = null, inputBlocked = false;
     var pred = null;
     var netIn = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, attack: false, attackTaps: 0, superPresses: 0, touch: false };
@@ -2067,7 +2095,7 @@
       if (me && me.seen) {
         var srv = newest && newest._u[me.id];
         if (options.predict !== false && srv && !me.dead && !me.leap && !me.dash && !match.over) {
-          var spd = me.k.speed * (time < me.slowUntil ? 0.55 : 1) * (isInflated(me) ? 0.85 : 1), rb = bodyR(me);
+          var spd = me.k.speed * clientSpd * (time < me.slowUntil ? 0.55 : 1) * (isInflated(me) ? 0.85 : 1), rb = bodyR(me);
           if (!pred) pred = { x: me.x, y: me.y };
           pred.x += mv.x * spd * dt; pred.y += mv.y * spd * dt;
           resolveWalls(pred, rb);

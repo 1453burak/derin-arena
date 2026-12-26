@@ -162,6 +162,9 @@ oyun/
 ├── css/invite.css      Davet linki düğmeleri ve davet bilgisi stilleri
 ├── js/quickchat.js     Hızlı mesajlar (SeaChat): hazır mesaj tablosu, oyun içi panel + kayıt, lobi/maç sonu kutusu
 ├── css/quickchat.css   Hızlı mesaj stilleri
+├── js/cheats.js        Gizli hile kodları (SeaCheats): logoya 5 dokunuşla açılan kod kutusu, çarpanlar
+├── css/cheats.css      Gizli kod kutusu stilleri
+├── supabase/cheats.sql matches.boosted sütunu (hileli maç etiketi)
 ├── supabase/schema.sql İstatistik veritabanı şeması ve erişim kuralları (Supabase SQL Editor'de çalıştırılır)
 ├── supabase/leaderboard.sql Liderlik tablosu: sunucuda puan hesabı/kontrolü + herkese açık leaderboard() fonksiyonu
 ├── js/leaderboard.js   Liderlik tablosu (SeaBoard): menü ve oyun sonu butonları, Bu Hafta / Tüm Zamanlar listesi
@@ -271,6 +274,26 @@ gönderebilir. Bunu zorlaştırmak için sunucu, gönderilen puanı **yok sayıp
 imkânsız değerleri (40'tan fazla öldürme / inci / ölüm, 250.000'den fazla hasar) kırpıp o maçı **sıralama dışı**
 bırakır. Yine de şüpheli bir oyuncu görürsen yönetim panelinden (`admin.html` → Oyuncular) o oyuncunun maçlarını
 silebilirsin; silinen maçlar sıralamadan da düşer.
+
+## Gizli hile kodları
+
+Oyunun sahibi, istediği oyunculara **gizli kodlar** verebilir. Kod, o oyuncunun canlısını güçlendirir.
+- **Nasıl girilir?** Ana menüde **DERİN ARENA logosuna 3 saniye içinde 5 kez** dokun / tıkla → "Gizli Kod" kutusu açılır.
+  Kodu yaz (büyük/küçük harf, tire veya boşluk fark etmez) → **Uygula**. Kutuda açık hileler listelenir;
+  **Hileleri Kapat** hepsini kapatır. Kodlar o tarayıcıda hatırlanır (`localStorage` → `derinArena.boost`).
+- **Etkiler:** can, verilen hasar, süper dolum hızı ve hareket hızı çarpanları (en fazla can ×2, hasar ×1,5,
+  süper ×2, hız ×1,1). Birden fazla kod açıksa her özellik için en yüksek değer geçerlidir (çarpılmaz).
+- **Her yerde çalışır:** tek oyunculuda ve çok oyunculuda. Diğer oyunculara hiçbir uyarı gösterilmez; lobide de
+  görünmez. Hileyi açan kişinin can barında yalnızca küçük bir ⚡ işareti olur. Botlar hiç güçlenmez.
+- **Kodlar nerede?** `js/cheats.js` içindeki `CODES` listesinde, kodun kendisi değil yalnızca **SHA-256 özeti**
+  olarak (kod büyük harfe çevrilip boşluk/tireler atıldıktan sonra). Yeni kod eklemek için özeti hesaplayıp
+  etkileriyle birlikte listeye ekle; bir kodu iptal etmek için satırını sil. Kodları depoya açık metin olarak yazma.
+- **İstatistik:** hile açıkken oynanan maçlar `matches.boosted = true` olarak kaydedilir ve yönetim panelinde
+  (Maçlar tablosu ve oyuncu ayrıntısı) **"hileli"** etiketiyle görünür; CSV'de "Hileli" sütunu vardır.
+  Liderlik tablosunda bu maçlar da **sayılır** (imkânsız değer kırpmaları yine geçerlidir).
+  Kurulum: Supabase SQL Editor'de bir kez `supabase/cheats.sql` çalıştır.
+- **Not:** Hile tamamen tarayıcıda çalışır; teknik bilgisi olan biri kodları bilmeden de çarpanları açabilir.
+  Bu, arkadaşlar arası eğlence içindir, güvenlik önlemi değildir.
 
 ## Notlar
 

@@ -103,6 +103,15 @@
     try { window.SeaStats[fn](arg); } catch (e) { /* istatistik hatası oyunu etkilemesin */ }
   }
 
+  // [Gizli hile] SeaCheats (js/cheats.js) isteğe bağlı; yoksa çarpan yok
+  function cheatBoost() {
+    try { if (window.SeaCheats && typeof SeaCheats.getBoost === 'function') return SeaCheats.getBoost(); } catch (e) { /* yoksay */ }
+    return null;
+  }
+  function cheatActive() {
+    try { return !!(window.SeaCheats && SeaCheats.isActive()); } catch (e) { return false; }
+  }
+
   function destroyGame() {
     stats('matchCancel'); // [İstatistik] bitmeden kapanan maç kaydedilmez (MP'de ayrılma exitRoom'da kaydedilir)
     matchToken++;
@@ -119,6 +128,7 @@
     var token = matchToken;
     game = SE.createGame(canvas, {
       playerCharId: charId,
+      playerBoost: cheatBoost(),
       onEvent: function (type, data) {
         if (token !== matchToken) return; // eski maç
         onGameEvent(type, data);
@@ -130,7 +140,7 @@
     if (CHAT) CHAT.clear();
     UI.showScreen('game');
     game.start();
-    stats('matchStart', { mode: 'single', charId: charId, team: 'blue', humanPlayers: 1 }); // [İstatistik]
+    stats('matchStart', { mode: 'single', charId: charId, team: 'blue', humanPlayers: 1, boosted: cheatActive() }); // [İstatistik]
     checkOrientation();
   }
 
@@ -321,6 +331,8 @@
     if (CHAT) CHAT.clear();
     UI.setMultiplayer(true);
     UI.showOnlineStatus('', false);
+    var b = cheatBoost();
+    if (NET && b) { try { NET.setLocal({ boost: b }); } catch (e) { /* yoksay */ } }
     showLobbyScreen();
   }
 
@@ -365,6 +377,7 @@
       mode: isHost ? 'host' : 'client',
       players: info.players,
       localPlayerId: info.localPlayerId,
+      playerBoost: cheatBoost(), // host: kendi birimi (asıl çarpanlar players[].boost'ta); istemci: hareket tahmini
       onEvent: function (type, data) {
         if (token !== matchToken) return;
         onGameEvent(type, data);
@@ -390,7 +403,7 @@
     var me = null;
     for (var pi = 0; pi < info.players.length; pi++) if (String(info.players[pi].id) === String(info.localPlayerId)) me = info.players[pi];
     stats('matchStart', { mode: isHost ? 'mp-host' : 'mp-client', charId: me ? me.charId : lastChar(),
-      team: me ? me.team : null, humanPlayers: info.players.length });
+      team: me ? me.team : null, humanPlayers: info.players.length, boosted: cheatActive() });
     if (isHost) {
       mp.snapTimer = setInterval(function () {
         if (!game || token !== matchToken) return;
@@ -498,16 +511,23 @@
     onOnlineMenu: function () { state = 'online'; UI.showScreen('online'); },
     onCreateRoom: function (name) {
       stats('setName', name); // [İstatistik]
-      connectRoom(function () { return NET.createRoom({ name: name, charId: lastChar() }); });
+      connectRoom(function () { return NET.createRoom({ name: name, charId: lastChar(), boost: cheatBoost() || undefined }); });
     },
     onJoinRoom: function (code, name) {
       stats('setName', name); // [İstatistik]
-      connectRoom(function () { return NET.joinRoom(code, { name: name, charId: lastChar() }); });
+      connectRoom(function () { return NET.joinRoom(code, { name: name, charId: lastChar(), boost: cheatBoost() || undefined }); });
     },
     onLobbyChange: function (change) { if (NET && mp.inRoom && change) NET.setLocal(change); },
     onLeaveRoom: function () { exitRoom(); },
     onBackToLobby: backToLobby
   });
+
+  // [Gizli hile] lobideyken hile açılır/kapanırsa host'a sessizce bildir (lobide kimseye gösterilmez)
+  if (window.SeaCheats && typeof SeaCheats.onChange === 'function') {
+    SeaCheats.onChange(function (b) {
+      if (NET && mp.inRoom) { try { NET.setLocal({ boost: b }); } catch (e) { /* yoksay */ } }
+    });
+  }
 
   // Test kancası: yalnızca adres ?debug ile açıldığında (sözleşme dışı; normal kullanımda global yok)
   if (/[?&]debug\b/.test(location.search)) {
