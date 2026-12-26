@@ -24,7 +24,23 @@
     { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }
     // Kendi TURN sunucunuzu buraya ekleyin.
   ];
-  var PEER_PREFIX = 'derinarena-v1-';
+  // Kanal: oyunun yayınlandığı site (alan adı + ilk yol parçası). Canlı site, test sitesi ve
+  // yerel kopya farklı kanallarda olur; böylece bir sitedeki oda kodu diğerinde bulunamaz.
+  //   1453burak.github.io/derin-arena/       -> canlı kanal
+  //   1453burak.github.io/derin-arena-test/  -> test kanalı
+  function siteChannel() {
+    var key = '';
+    try {
+      var seg = (location.pathname || '/').split('/').filter(Boolean)[0] || '';
+      if (/\.html?$/i.test(seg)) seg = '';
+      key = (location.hostname || 'local') + '/' + seg;
+    } catch (e) { key = 'local/'; }
+    var h = 2166136261; // FNV-1a 32 bit
+    for (var i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return ('000000' + h.toString(36)).slice(-6);
+  }
+  var SITE_CHANNEL = siteChannel();
+  var PEER_PREFIX = 'derinarena-v1-' + SITE_CHANNEL + '-';
   var CODE_ALPHABET = '0123456789'; // oda kodu sadece rakamlardan oluşur
   var CODE_LEN = 6;
   var PROTOCOL_VERSION = 1;
@@ -742,6 +758,7 @@
 
   window.SeaNet = {
     PROTOCOL_VERSION: PROTOCOL_VERSION,
+    SITE_CHANNEL: SITE_CHANNEL,
     MAX_PLAYERS: MAX_PLAYERS,
     isAvailable: isAvailable,
     createRoom: createRoom,

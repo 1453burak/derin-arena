@@ -151,3 +151,46 @@ Modüller birbirine yalnızca global nesneler üzerinden bağlıdır: `window.Se
 - Ana menü ve karakter seçimi ekranının arkasında botların oynadığı canlı bir demo maç döner. İşletim
   sisteminizde "animasyonları azalt" ayarı açıksa demo ve portre animasyonları kapatılır.
 - Son seçtiğiniz karakter tarayıcıda hatırlanır.
+
+## Geliştirme ve yayınlama (test → canlı)
+
+İki site vardır; ikisi de bu depodan gelir ama birbirinden bağımsızdır:
+
+| | Canlı | Test |
+|---|---|---|
+| Adres | https://1453burak.github.io/derin-arena/ | https://1453burak.github.io/derin-arena-test/ |
+| Git dalı | `main` | `dev` |
+| GitHub deposu (remote) | `origin` → `1453burak/derin-arena` | `test` → `1453burak/derin-arena-test` |
+
+Çok oyunculu odalar siteye göre ayrılır (`js/net.js` → `SITE_CHANNEL`): test sitesinde kurulan oda
+canlı sitede bulunamaz, tersi de geçerlidir.
+
+**Günlük akış**
+```bash
+git checkout dev                 # geliştirme hep dev dalında
+# ... değişiklik yap, index.html'e çift tıklayıp dene ...
+git commit -am "Açıklama"
+git push test dev:main           # test sitesine gönder (1-2 dk içinde yayında)
+```
+
+**Canlıya alma** (test sitesinde beğendiysen)
+```bash
+git checkout main
+git merge dev
+git push origin main             # canlı site 1-2 dk içinde güncellenir
+git checkout dev
+```
+
+**Geri alma** (canlıdaki son sürümde sorun çıkarsa)
+```bash
+git checkout main
+git revert --no-edit HEAD        # son değişikliği geri alan yeni bir commit
+git push origin main
+```
+
+**Notlar**
+- Canlıya alma sırasında süren maçlar etkilenmez; sayfayı yeni açan/yenileyen oyuncular yeni sürümü alır.
+- Ağ mesajlarını veya snapshot formatını değiştiren her sürümde `js/net.js` içindeki `PROTOCOL_VERSION`
+  bir artırılmalıdır. Böylece eski sürümdeki biri yeni sürümle kurulan odaya katılmaya çalışırsa
+  "sayfayı yenile" uyarısı alır.
+- GitHub Pages dosyaları ~10 dk önbellekte tutabilir; değişikliği hemen görmek için sayfayı yenile.
