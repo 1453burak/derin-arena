@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>Derin Arena · Yönetim Paneli</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <!-- Kurulum eksik -->
+  <main id="view-setup" class="center-wrap" hidden>
+    <section class="card setup-card">
+      <h1 class="brand-title">Derin Arena <span>Yönetim Paneli</span></h1>
+      <h2>Kurulum tamamlanmamış</h2>
+      <p><code>js/analytics-config.js</code> dosyasında Supabase <b>url</b> ve <b>anonKey</b> değerleri boş.
+        Panelin çalışması için:</p>
+      <ol>
+        <li>Supabase'de bir proje aç; <b>SQL Editor</b>'de <code>supabase/schema.sql</code> dosyasını çalıştır.</li>
+        <li><b>Authentication &gt; Users</b> bölümünden kendine e-posta + şifreli bir kullanıcı oluştur.</li>
+        <li>SQL Editor'de: <code>insert into public.admins (email) values ('e-postan');</code></li>
+        <li><b>Project Settings &gt; API</b> sayfasındaki <i>Project URL</i> ve <i>anon public</i> anahtarını
+          <code>js/analytics-config.js</code> içine yaz ve siteyi güncelle.</li>
+      </ol>
+      <p class="muted">Ayrıntılar: README.md &rarr; "Yönetim paneli".</p>
+    </section>
+  </main>
+
+  <!-- Giriş -->
+  <main id="view-login" class="center-wrap" hidden>
+    <form id="login-form" class="card login-card" novalidate>
+      <h1 class="brand-title">Derin Arena <span>Yönetim Paneli</span></h1>
+      <p class="muted">Sadece site sahibi içindir. Supabase yönetici hesabınla giriş yap.</p>
+      <label class="field">
+        <span>E-posta</span>
+        <input id="login-email" type="email" autocomplete="username" required inputmode="email" spellcheck="false">
+      </label>
+      <label class="field">
+        <span>Şifre</span>
+        <input id="login-password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="login-error" class="form-error" role="alert" hidden></p>
+      <button id="login-submit" class="btn btn-primary btn-block" type="submit">Giriş yap</button>
+    </form>
+  </main>
+
+  <!-- Panel -->
+  <div id="view-app" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="currentColor" opacity=".15"/><path d="M6 19c3-2 5-2 8 0s5 2 8 0 4-2 6-1" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="11" r="3.2" fill="currentColor"/></svg>
+          <div>
+            <div class="brand-name">Derin Arena</div>
+            <div class="brand-sub">Yönetim paneli · canlı site istatistikleri</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <span id="user-email" class="user-email"></span>
+          <button id="btn-refresh" class="btn btn-ghost" type="button" title="Verileri yeniden yükle">Yenile</button>
+          <button id="btn-logout" class="btn btn-ghost" type="button">Çıkış</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="filters" aria-label="Filtreler">
+      <div class="filters-inner">
+        <div class="seg" role="group" aria-label="Tarih aralığı">
+          <button type="button" class="seg-btn" data-preset="today">Bugün</button>
+          <button type="button" class="seg-btn" data-preset="7">Son 7 gün</button>
+          <button type="button" class="seg-btn" data-preset="30">Son 30 gün</button>
+          <button type="button" class="seg-btn" data-preset="all">Tümü</button>
+        </div>
+        <div class="date-range">
+          <label class="mini-field"><span>Başlangıç</span><input id="date-from" type="date"></label>
+          <label class="mini-field"><span>Bitiş</span><input id="date-to" type="date"></label>
+        </div>
+        <label class="mini-field search-field"><span>Oyuncu ara</span>
+          <input id="search" type="search" placeholder="Takma ad…" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="filters-tail">
+          <span id="status-line" class="status-line" aria-live="polite"></span>
+        </div>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist" aria-label="Bölümler">
+      <div class="tabs-inner">
+        <button type="button" role="tab" class="tab" data-tab="overview" aria-selected="true">Özet</button>
+        <button type="button" role="tab" class="tab" data-tab="players" aria-selected="false">Oyuncular <span class="tab-count" id="cnt-players"></span></button>
+        <button type="button" role="tab" class="tab" data-tab="matches" aria-selected="false">Maçlar <span class="tab-count" id="cnt-matches"></span></button>
+        <button type="button" role="tab" class="tab" data-tab="visits" aria-selected="false">Ziyaretler <span class="tab-count" id="cnt-visits"></span></button>
+        <button type="button" role="tab" class="tab" data-tab="manage" aria-selected="false">Veri temizliği</button>
+      </div>
+    </nav>
+
+    <main class="content">
+      <div id="notice" class="notice" role="status" hidden></div>
+
+      <!-- Özet -->
+      <section id="tab-overview" class="tab-panel" role="tabpanel">
+        <div class="kpis" id="kpis"></div>
+        <div class="grid-2">
+          <article class="card chart-card span-2">
+            <header class="card-head">
+              <h2 id="daily-title">Günlük etkinlik</h2>
+              <div class="legend">
+                <span class="legend-item"><i class="sw sw-1"></i>Tekil oyuncu</span>
+                <span class="legend-item"><i class="sw sw-2"></i>Maç</span>
+              </div>
+            </header>
+            <div id="daily-chart" class="daily-chart"></div>
+          </article>
+          <article class="card">
+            <header class="card-head"><h2>En çok oynanan karakterler</h2><span class="card-note">maç sayısı · galibiyet oranı</span></header>
+            <div id="char-bars" class="hbars"></div>
+          </article>
+          <article class="card">
+            <header class="card-head"><h2>Oyun modu</h2></header>
+            <div id="mode-split"></div>
+            <header class="card-head card-head-2"><h2>Cihaz (ziyaret)</h2></header>
+            <div id="device-split"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Oyuncular -->
+      <section id="tab-players" class="tab-panel" role="tabpanel" hidden>
+        <div class="table-toolbar">
+          <p class="hint">Puan = öldürme×100 + inci×50 + hasar/100 − ölüm×25 + (galibiyet 300 / beraberlik 100). Ayrıntı için bir oyuncuya dokun.</p>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-secondary" data-csv="players">CSV indir</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="tbl-players"></div>
+        <div class="pager" id="pg-players"></div>
+      </section>
+
+      <!-- Maçlar -->
+      <section id="tab-matches" class="tab-panel" role="tabpanel" hidden>
+        <div class="table-toolbar">
+          <p class="hint">Saatler bu cihazın saat dilimine göre gösterilir.</p>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-danger-ghost" data-del-selected="matches" disabled>Seçilenleri sil</button>
+            <button type="button" class="btn btn-secondary" data-csv="matches">CSV indir</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="tbl-matches"></div>
+        <div class="pager" id="pg-matches"></div>
+      </section>
+
+      <!-- Ziyaretler -->
+      <section id="tab-visits" class="tab-panel" role="tabpanel" hidden>
+        <div class="table-toolbar">
+          <p class="hint">Bir ziyaret = oyunun bir kez açılması. Süre, sekme açıkken yaklaşık 30 sn'de bir güncellenir. IP adresi kaydedilmez.</p>
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-danger-ghost" data-del-selected="visits" disabled>Seçilenleri sil</button>
+            <button type="button" class="btn btn-secondary" data-csv="visits">CSV indir</button>
+          </div>
+        </div>
+        <div class="table-wrap" id="tbl-visits"></div>
+        <div class="pager" id="pg-visits"></div>
+      </section>
+
+      <!-- Veri temizliği -->
+      <section id="tab-manage" class="tab-panel" role="tabpanel" hidden>
+        <div class="grid-2">
+          <article class="card">
+            <h2>Seçili aralıktaki verileri sil</h2>
+            <p class="muted">Üstte seçili tarih aralığındaki <b>tüm</b> maç ve ziyaret kayıtları silinir (oyuncu araması dikkate alınmaz).</p>
+            <p class="range-label" id="manage-range"></p>
+            <button type="button" id="btn-del-range" class="btn btn-danger">Aralıktaki verileri sil</button>
+          </article>
+          <article class="card">
+            <h2>Tüm verileri sil</h2>
+            <p class="muted">Veritabanındaki bütün maç ve ziyaret kayıtları kalıcı olarak silinir. Bu işlem geri alınamaz.</p>
+            <button type="button" id="btn-del-all" class="btn btn-danger">Tüm verileri sil</button>
+          </article>
+          <article class="card span-2">
+            <h2>Diğer yöntemler</h2>
+            <ul class="plain-list">
+              <li><b>Tek oyuncu:</b> Oyuncular sekmesinde oyuncuya dokun → "Bu oyuncunun verilerini sil".</li>
+              <li><b>Tek tek kayıt:</b> Maçlar / Ziyaretler sekmesinde satırları işaretle → "Seçilenleri sil".</li>
+              <li>Veriler yalnızca canlı siteden toplanır; test sitesi ve yerel kopyalar veri göndermez.</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Oyuncu ayrıntısı -->
+  <div id="drawer" class="drawer" hidden>
+    <div class="drawer-backdrop" data-close-drawer></div>
+    <aside class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+      <header class="drawer-head">
+        <div>
+          <h2 id="drawer-title"></h2>
+          <p id="drawer-sub" class="muted small"></p>
+        </div>
+        <button type="button" class="btn btn-ghost icon-btn" data-close-drawer aria-label="Kapat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="drawer-body">
+        <div class="kpis kpis-sm" id="drawer-kpis"></div>
+        <h3>Maçları</h3>
+        <div class="table-wrap" id="tbl-player-matches"></div>
+        <div class="pager" id="pg-player-matches"></div>
+        <div class="drawer-actions">
+          <button type="button" class="btn btn-secondary" data-csv="player-matches">CSV indir</button>
+          <button type="button" class="btn btn-danger" id="btn-del-player">Bu oyuncunun verilerini sil</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Onay penceresi -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="modal-box" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-text">
+      <h2 id="modal-title"></h2>
+      <p id="modal-text"></p>
+      <label id="modal-type-wrap" class="field" hidden>
+        <span id="modal-type-label"></span>
+        <input id="modal-type" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="modal-cancel">Vazgeç</button>
+        <button type="button" class="btn btn-danger" id="modal-ok">Sil</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="tooltip" class="tooltip" hidden></div>
+
+  <script src="js/analytics-config.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

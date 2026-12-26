@@ -226,3 +226,28 @@ git push origin main
   bir artırılmalıdır. Böylece eski sürümdeki biri yeni sürümle kurulan odaya katılmaya çalışırsa
   "sayfayı yenile" uyarısı alır.
 - GitHub Pages dosyaları ~10 dk önbellekte tutabilir; değişikliği hemen görmek için sayfayı yenile.
+
+## Yönetim paneli
+
+Site sahibi için istatistik paneli: **`/admin.html`** (canlıda `https://1453burak.github.io/derin-arena/admin.html`).
+Oyunda bu sayfaya bağlantı yoktur ve arama motorlarına kapalıdır (`noindex`). Sadece **canlı siteden**
+toplanan veriler görünür (test sitesi ve yerel kopya veri göndermez).
+
+**Kurulum (bir kez):** Supabase'de `supabase/schema.sql` çalıştırılmış ve `js/analytics-config.js` doldurulmuş olmalı.
+Ardından Supabase panelinde *Authentication > Users > Add user* ile kendine e-posta + şifreli bir kullanıcı aç
+(“Auto confirm” işaretli) ve SQL Editor'de şunu çalıştır:
+`insert into public.admins (email) values ('senin@epostan.com');`
+Panelde bu e-posta ve şifreyle giriş yapılır. Admins tablosunda olmayan hesaplar hiçbir veri göremez.
+
+**Neler var?**
+- **Özet:** tekil oyuncu, ziyaret, toplam oynama süresi, maç sayısı, ortalama maç süresi, galibiyet oranı;
+  günlük grafik, en çok oynanan karakterler, mod ve cihaz dağılımı.
+- **Oyuncular:** oyuncu başına süre, ziyaret, maç, G/M/B, toplam/ortalama/en yüksek puan, öldürme/ölüm,
+  favori karakter, ilk/son görülme. Oyuncuya dokununca tüm maçları açılır.
+  Puan = öldürme×100 + inci×50 + hasar/100 − ölüm×25 + (galibiyet 300 / beraberlik 100).
+- **Maçlar** ve **Ziyaretler:** ayrıntılı tablolar (sıralanabilir, CSV indirilebilir).
+- **Tarih filtresi:** Bugün / Son 7 gün / Son 30 gün / Tümü veya özel başlangıç–bitiş; takma ada göre arama.
+- **Veri temizliği:** seçili aralığı, tek bir oyuncuyu, işaretlenen satırları veya tüm verileri silme
+  (her silme işlemi onay ister, geri alınamaz).
+- IP adresi kaydedilmez; oyuncular tarayıcıda üretilen rastgele bir kimlikle ayırt edilir
+  (aynı kişi farklı cihaz/tarayıcıdan girerse ayrı oyuncu sayılır).
